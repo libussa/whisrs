@@ -309,6 +309,7 @@ Lemonade finalizes each phrase at a pause with `turn_detection = "server-vad"`, 
 `whisrs setup` fills in `ws://localhost:12345/realtime`. Load the model after `pull` or Lemonade returns empty text.
 Enable [live drafts](#typing) with IBus or Fcitx 5, or use [whisrs-ibus](https://github.com/deebot/whisrs-ibus) on GNOME.
 
+[TinyASR](../contrib/asr-sidecars/tinyasr/) uses `lemonade` with `manual-commit` for two-pass English and French dictation.
 The `lemonade` profile also works with NVIDIA's Nemotron 3.5 ASR Streaming in
 [`nemo-speech`](../contrib/asr-sidecars/nemo-speech/). Run it with `--endpointing` to finalize each phrase at a pause.
 
