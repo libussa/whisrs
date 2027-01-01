@@ -1,16 +1,15 @@
 //! One connection per dictation. Only the full recording decode may type text.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use flate2::read::GzDecoder;
+mod models;
+use models::EngineSet;
 use serde_json::{Value, json};
 use std::{
     error::Error,
-    fs::File,
-    io::Read,
     net::{TcpListener, TcpStream},
     path::Path,
     time::Duration,
 };
-use tinyasr::{Event, Files, Models, Session, Transcription, Word, lid};
+use tinyasr::{Event, Session, Transcription, Word};
 use tungstenite::{
     Message, WebSocket,
     handshake::server::{ErrorResponse, Request, Response},
@@ -18,42 +17,6 @@ use tungstenite::{
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const RATE: usize = 16000;
-struct EngineSet {
-    en: Models,
-    fr: Models,
-    detector: lid::Model,
-}
-
-impl EngineSet {
-    fn load(dir: &Path) -> Result<Self> {
-        let read = |name: &str| -> Result<Vec<u8>> {
-            let mut data = Vec::new();
-            GzDecoder::new(File::open(dir.join(name))?).read_to_end(&mut data)?;
-            Ok(data)
-        };
-        let vad = read("silero_vad.onnx.gz")?;
-        let load = |name| -> Result<Models> {
-            let mut model = Models::load(Files {
-                asr: &read(name)?,
-                vad: &vad,
-            })?;
-            model.set_threads(4);
-            Ok(model)
-        };
-        let mut detector = lid::Model::from_bytes(&read("tinylid.bin.gz")?)?;
-        detector.set_vad(&vad)?;
-        detector.set_threads(4);
-        Ok(Self {
-            en: load("en-ru-uk.tzf.gz")?,
-            fr: load("fr-de.tzf.gz")?,
-            detector,
-        })
-    }
-    fn model(&self, lang: &str) -> &Models {
-        if lang == "fr" { &self.fr } else { &self.en }
-    }
-}
-
 fn append(text: &mut String, words: impl IntoIterator<Item = Word>) {
     for w in words {
         if !w.join && !text.is_empty() {
@@ -130,15 +93,17 @@ fn dictate(ws: &mut WebSocket<TcpStream>, models: &EngineSet, last: &mut String)
         return Err("use lemonade with manual-commit".into());
     }
     let mode = update["session"]["model"].as_str().unwrap_or_default();
-    let mut lang = match mode {
-        "en" | "fr" => mode.to_owned(),
-        "auto" | "tinyasr" => last.clone(),
-        _ => return Err("expected model auto, en or fr".into()),
+    let automatic = matches!(mode, "auto" | "tinyasr");
+    let mut lang = if automatic {
+        last.clone()
+    } else {
+        models.language(mode)?
     };
-    let mut detecting = mode != "en" && mode != "fr";
+    let mut detecting = automatic && models.detector.is_some();
+    let candidates: Vec<_> = models.languages.iter().map(String::as_str).collect();
     let mut detection = Detection::default();
     let mut check_at = 2 * RATE;
-    let mut live = Session::new(models.model(&lang), &lang, Default::default())?;
+    let mut live = Session::new(models.model(&lang)?, &lang, Default::default())?;
     let mut audio = Vec::new();
     let mut draft = Draft::default();
     let mut previous = String::new();
@@ -169,9 +134,10 @@ fn dictate(ws: &mut WebSocket<TcpStream>, models: &EngineSet, last: &mut String)
             } else {
                 audio.len() + 2 * RATE
             };
-            if let Some((candidate, p)) = models
-                .detector
-                .detect(&audio[..audio.len().min(30 * RATE)], &["en", "fr"])
+            if let Some(detector) = &models.detector
+                && let Some((candidate, p)) =
+                    detector.detect(&audio[..audio.len().min(30 * RATE)], &candidates)
+                && let Ok(candidate) = models.language(&candidate)
                 && detection.choose(&candidate, p, audio.len().min(30 * RATE), stopping)
             {
                 detecting = false;
@@ -180,8 +146,8 @@ fn dictate(ws: &mut WebSocket<TcpStream>, models: &EngineSet, last: &mut String)
                 }
                 if candidate != lang {
                     lang = candidate;
-                    if !stopping {
-                        live = Session::new(models.model(&lang), &lang, Default::default())?;
+                    if !stopping || !models.second_pass {
+                        live = Session::new(models.model(&lang)?, &lang, Default::default())?;
                         draft = Draft::default();
                         start = 0;
                     }
@@ -189,11 +155,19 @@ fn dictate(ws: &mut WebSocket<TcpStream>, models: &EngineSet, last: &mut String)
             }
         }
         if stopping {
-            let mut pass = Transcription::new(models.model(&lang), &lang, 4)?;
-            pass.push(&audio);
-            pass.finish();
-            let mut text = String::new();
-            append(&mut text, pass.flatten());
+            let text = if models.second_pass {
+                let mut pass = Transcription::new(models.model(&lang)?, &lang, 4)?;
+                pass.push(&audio);
+                pass.finish();
+                let mut text = String::new();
+                append(&mut text, pass.flatten());
+                text
+            } else {
+                if start < audio.len() {
+                    draft.update(live.push(&audio[start..]));
+                }
+                draft.update(live.finish())
+            };
             ws.send(Message::text(json!({"type":"conversation.item.input_audio_transcription.completed","item_id":"block","transcript":text}).to_string()))?;
             return Ok(());
         }
@@ -233,8 +207,12 @@ fn main() -> Result<()> {
     let dir = std::env::args_os()
         .nth(1)
         .ok_or("provide the models directory")?;
-    let models = EngineSet::load(Path::new(&dir))?;
-    let mut last = "en".to_string();
+    let config = match std::env::args_os().nth(2) {
+        Some(path) => std::fs::read_to_string(path)?,
+        None => include_str!("../tinyasr.example.toml").to_owned(),
+    };
+    let models = EngineSet::load(Path::new(&dir), &config)?;
+    let mut last = models.default.clone();
     let listener = TcpListener::bind("127.0.0.1:17861")?;
     eprintln!("TinyASR ready on ws://127.0.0.1:17861/realtime");
     for stream in listener.incoming() {
