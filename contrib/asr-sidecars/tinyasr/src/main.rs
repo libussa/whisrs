@@ -100,7 +100,9 @@ fn frame(data: &str) -> Result<Vec<f32>> {
         return Err("unaligned PCM".into());
     }
     Ok(bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
         .collect())
 }
@@ -170,19 +172,18 @@ fn dictate(ws: &mut WebSocket<TcpStream>, models: &EngineSet, last: &mut String)
             if let Some((candidate, p)) = models
                 .detector
                 .detect(&audio[..audio.len().min(30 * RATE)], &["en", "fr"])
+                && detection.choose(&candidate, p, audio.len().min(30 * RATE), stopping)
             {
-                if detection.choose(&candidate, p, audio.len().min(30 * RATE), stopping) {
-                    detecting = false;
-                    if p >= 0.85 {
-                        last.clone_from(&candidate)
-                    }
-                    if candidate != lang {
-                        lang = candidate;
-                        if !stopping {
-                            live = Session::new(models.model(&lang), &lang, Default::default())?;
-                            draft = Draft::default();
-                            start = 0;
-                        }
+                detecting = false;
+                if p >= 0.85 {
+                    last.clone_from(&candidate)
+                }
+                if candidate != lang {
+                    lang = candidate;
+                    if !stopping {
+                        live = Session::new(models.model(&lang), &lang, Default::default())?;
+                        draft = Draft::default();
+                        start = 0;
                     }
                 }
             }
