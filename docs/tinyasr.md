@@ -40,6 +40,8 @@ list or use the shortcut override if that happens. With detection off and
 `language = "auto"`, the first language is used.
 
 The default second pass decodes the whole block again before inserting it.
+If the second pass returns no text, whisrs uses the finalized live transcript
+only when both passes used the same language.
 Set `second_pass = false` to finalize the live session instead. Both modes
 automatically stop recording at five minutes and deliver the transcript,
 even with silence detection off. Start a new dictation to continue.

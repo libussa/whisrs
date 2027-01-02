@@ -141,6 +141,23 @@ struct Draft {
     partial: String,
 }
 impl Draft {
+    // TinyLID can switch languages at stop without restarting the live session.
+    // Only finalize it when the whole second pass is blank and the languages agree.
+    fn after_second_pass(
+        mut self,
+        text: String,
+        same_language: bool,
+        finish_live: impl FnOnce() -> Vec<Event>,
+    ) -> String {
+        if same_language && text.trim().is_empty() {
+            self.update(finish_live());
+            // Never insert a provisional draft, even if finish emitted no words.
+            self.committed
+        } else {
+            text
+        }
+    }
+
     fn update(&mut self, events: Vec<Event>) -> String {
         for event in events {
             match event {
@@ -282,8 +299,9 @@ fn dictate(
                 pass.push(&audio);
                 pass.finish();
                 let mut text = String::new();
+                let same_language = live.lang() == pass.lang();
                 append(&mut text, pass.flatten());
-                text
+                draft.after_second_pass(text, same_language, || live.finish())
             } else {
                 if start < audio.len() {
                     draft.update(live.push(&audio[start..]));
@@ -323,6 +341,37 @@ mod tests {
         assert!(!d.choose("en", 0.3, 4 * RATE, false));
         assert!(d.choose("fr", 0.91, 6 * RATE, false));
     }
+    #[test]
+    fn only_a_blank_second_pass_in_the_live_language_uses_finalized_words() {
+        for (text, same_language, expected) in [
+            ("Second pass", true, "Second pass"),
+            ("Bonjour", false, "Bonjour"),
+            ("", false, ""),
+            ("", true, "Live final"),
+            (" \n", true, "Live final"),
+        ] {
+            let draft = Draft {
+                committed: "Live".into(),
+                partial: "provisional".into(),
+            };
+            let result = draft.after_second_pass(text.into(), same_language, || {
+                assert!(same_language && text.trim().is_empty());
+                vec![Event::Commit(vec![Word {
+                    text: "final".into(),
+                    start: 0.,
+                    end: 0.,
+                    join: false,
+                }])]
+            });
+            assert_eq!(result, expected);
+        }
+        let draft = Draft {
+            partial: "unconfirmed".into(),
+            ..Default::default()
+        };
+        assert_eq!(draft.after_second_pass(String::new(), true, Vec::new), "");
+    }
+
     #[test]
     fn draft_replaces_instead_of_appending() {
         let word = |s: &str| Word {
