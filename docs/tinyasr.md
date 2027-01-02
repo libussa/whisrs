@@ -51,6 +51,26 @@ TinyPar if you already have the language packs.
 Streaming skips LLM cleanup.
 Use a separate recording backend for meeting tracks.
 
+## Acronyms and names
+
+Add terms to the existing `[general]` section or put one per line in
+[`vocabulary.txt`](configuration.md#the-vocabulary-file).
+
+```toml
+[general]
+vocabulary = ["AI", "KDE", "GPU", "Claude Code"]
+```
+
+TinyASR uses each entry as one phrase during live re-decoding and the second
+pass. Put the most important terms first. The engine considers up to 64
+phrases and skips entries it cannot encode in 12 tokens or fewer. A hint
+can improve recognition without guaranteeing exact spelling or capitalization.
+Use [word replacements](configuration.md#word-replacements) for consistent corrections.
+
+With vocabulary set, words of 3 to 32 characters from `[general] prompt` fill
+any remaining slots. With only a prompt, TinyASR automatically picks uncommon
+words from the text. Command mode skips both hints.
+
 ## Model files
 
 Setup downloads pinned files from Hugging Face into

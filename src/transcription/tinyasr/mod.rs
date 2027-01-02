@@ -37,8 +37,7 @@ impl Backend {
         config: &TranscriptionConfig,
     ) -> Result<String> {
         let settings = self.settings.clone();
-        let mode = config.language.clone();
-        let prompt = config.prompt.clone();
+        let config = config.clone();
         let cache = self.cache.clone();
         tokio::task::spawn_blocking(move || {
             let mut guard = cache
@@ -53,14 +52,7 @@ impl Backend {
                 *guard = Some(State { models, last });
             }
             let State { models, last } = guard.as_mut().unwrap();
-            dictate(
-                &mut rx,
-                events.as_ref(),
-                models,
-                last,
-                &mode,
-                prompt.as_deref(),
-            )
+            dictate(&mut rx, events.as_ref(), models, last, &config)
         })
         .await?
     }
@@ -200,14 +192,54 @@ impl Detection {
     }
 }
 
+// TinyASR 0.2.0 builds one context graph per decoder. Setting raw context
+// after explicit phrases would erase them. With both, give the vocabulary
+// first claim on the 64 input slots and fill the rest from the prompt.
+#[derive(Debug, PartialEq)]
+enum Bias<'a> {
+    Automatic(Option<&'a str>),
+    Phrases(Vec<&'a str>),
+}
+
+impl<'a> Bias<'a> {
+    fn new(keyterms: &'a [String], prompt: Option<&'a str>) -> Self {
+        const LIMIT: usize = 64;
+        let mut phrases = Vec::new();
+        for term in keyterms.iter().map(|s| s.trim()) {
+            if !term.is_empty() && !phrases.contains(&term) {
+                phrases.push(term);
+                if phrases.len() == LIMIT {
+                    break;
+                }
+            }
+        }
+        if phrases.is_empty() {
+            return Self::Automatic(prompt);
+        }
+        if let Some(text) = prompt {
+            for word in text.split_whitespace() {
+                if phrases.len() == LIMIT {
+                    break;
+                }
+                let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+                if (3..=32).contains(&word.chars().count()) && !phrases.contains(&word) {
+                    phrases.push(word);
+                }
+            }
+        }
+        Self::Phrases(phrases)
+    }
+}
+
 fn dictate(
     rx: &mut mpsc::Receiver<AudioChunk>,
     events: Option<&mpsc::Sender<StreamEvent>>,
     models: &EngineSet,
     last: &mut String,
-    mode: &str,
-    prompt: Option<&str>,
+    config: &TranscriptionConfig,
 ) -> Result<String> {
+    let bias = Bias::new(&config.keyterms, config.prompt.as_deref());
+    let mode = config.language.as_str();
     let automatic = mode == "auto" || mode.is_empty();
     let mut lang = if automatic {
         last.clone()
@@ -227,8 +259,10 @@ fn dictate(
     let session = |code: &str| -> Result<Session<'_>> {
         let mut live = Session::new(models.model(code)?, code, Default::default())
             .map_err(anyhow::Error::msg)?;
-        if let Some(text) = prompt {
-            live.set_context(&[(text, 1.0)], 0.0);
+        match &bias {
+            Bias::Automatic(Some(text)) => live.set_context(&[(text, 1.0)], 0.0),
+            Bias::Automatic(None) => {}
+            Bias::Phrases(terms) => live.set_context_phrases(terms, 0.0),
         }
         Ok(live)
     };
@@ -293,8 +327,10 @@ fn dictate(
             let text = if models.settings.second_pass {
                 let mut pass = Transcription::new(models.model(&lang)?, &lang, 4)
                     .map_err(anyhow::Error::msg)?;
-                if let Some(text) = prompt {
-                    pass.set_context(&[(text, 1.0)], 0.0);
+                match &bias {
+                    Bias::Automatic(Some(text)) => pass.set_context(&[(text, 1.0)], 0.0),
+                    Bias::Automatic(None) => {}
+                    Bias::Phrases(terms) => pass.set_context_phrases(terms, 0.0),
                 }
                 pass.push(&audio);
                 pass.finish();
@@ -327,6 +363,24 @@ fn dictate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_phrases_keep_acronyms_and_names_together() {
+        let terms = [" AI ".into(), " ".into(), "Claude Code".into(), "AI".into()];
+        assert_eq!(
+            Bias::new(&terms, Some("GPU, AI & NixOS.")),
+            Bias::Phrases(vec!["AI", "Claude Code", "GPU", "NixOS"])
+        );
+        let prompt = Some("Talking about Kubernetes");
+        assert_eq!(Bias::new(&[" ".into()], prompt), Bias::Automatic(prompt));
+        assert_eq!(Bias::new(&[], None), Bias::Automatic(None));
+
+        let terms: Vec<_> = (0..65).map(|i| format!("name{i}")).collect();
+        let Bias::Phrases(phrases) = Bias::new(&terms, prompt) else {
+            panic!("expected explicit phrases");
+        };
+        assert_eq!(phrases, terms[..64]);
+    }
+
     #[test]
     fn short_uncertain_guess_keeps_default() {
         let mut d = Detection::default();

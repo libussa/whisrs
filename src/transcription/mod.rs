@@ -384,7 +384,7 @@ pub struct TranscriptionConfig {
     pub model: String,
     /// Optional prompt hint for the transcription model (vocabulary, context).
     pub prompt: Option<String>,
-    /// Backend-specific keyword-biasing terms — Deepgram keyterm prompting.
+    /// Explicit biasing terms for backends such as Deepgram and TinyASR.
     ///
     /// Carried alongside `prompt` rather than on the backend struct so both
     /// forms of "bias the model toward these words" travel the same channel:

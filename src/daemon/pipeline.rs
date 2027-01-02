@@ -1919,10 +1919,17 @@ pub(crate) fn describe_levels(levels: &Levels) -> String {
 }
 
 pub(crate) fn build_transcription_config(config: &Config, language: &str) -> TranscriptionConfig {
+    // TinyASR takes phrases separately. Folding them into the prompt as well
+    // would bias individual words of multi-word names and trip the echo guard.
+    let prompt = config.general.prompt.as_deref();
+    let prompt = match config.general.backend.as_str() {
+        "local-tinyasr" => transcription_prompt(prompt, &[]),
+        _ => transcription_prompt(prompt, &config.general.vocabulary),
+    };
     TranscriptionConfig {
         language: language.to_string(),
         model: get_model_for_backend(config),
-        prompt: transcription_prompt(config.general.prompt.as_deref(), &config.general.vocabulary),
+        prompt,
         keyterms: config.general.vocabulary.clone(),
         diarize: false,
         vad: config.audio.vad(),
@@ -2043,6 +2050,19 @@ pub(crate) mod tests {
             );
             assert_eq!(built.prompt.is_some(), want_prompt, "{name}: the prompt");
         }
+
+        let mut config = config_with_vocabulary(&["GPU", "Claude Code"]);
+        config.general.backend = "local-tinyasr".into();
+        let built = build_transcription_config(&config, "en");
+        assert_eq!(built.keyterms, ["GPU", "Claude Code"]);
+        assert_eq!(built.prompt, None);
+        config.general.prompt = Some("  Kubernetes  ".into());
+        let built = batch_transcription_config(&config, "en", true);
+        assert_eq!(built.prompt.as_deref(), Some("Kubernetes"));
+        assert_eq!(built.keyterms, ["GPU", "Claude Code"]);
+        let command = batch_transcription_config(&config, "en", false);
+        assert_eq!(command.prompt, None);
+        assert!(command.keyterms.is_empty());
     }
 
     /// A streaming session reads the window class at most once for the fold

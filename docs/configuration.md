@@ -395,10 +395,10 @@ it free-form context, such as `"Speech is in English or Spanish. Transcribe in t
 spoken; never translate."`, which helps keep whisper from translating mixed-language speech.
 With `language = "auto"`, a short clip can come back in another language: set `language`
 when you know it. Groq, OpenAI, `local-whisper`, `asr-sidecar` and `openai-realtime` (with
-every model but `gpt-realtime-whisper`) get both as one prompt. Deepgram takes the
-vocabulary as keyterms (Nova-3 and Flux models only) and no prompt, `local-transcribe`
-[depends on the model](#offline-models), and `openai-compatible-realtime` sends neither;
-whisrs warns when a key goes to a backend that drops it.
+every model but `gpt-realtime-whisper`) get both as one prompt. Deepgram takes only
+keyterms (Nova-3 and Flux). `local-transcribe` [depends on the model](#offline-models).
+`local-tinyasr` uses [explicit phrases](tinyasr.md#acronyms-and-names).
+`openai-compatible-realtime` sends neither. whisrs warns about ignored hints.
 
 Vocabulary terms can also live in `~/.config/whisrs/vocabulary.txt`, for setups where
 `config.toml` is generated and read-only (Nix, chezmoi). Its path is fixed.
