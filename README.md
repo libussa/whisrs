@@ -128,9 +128,10 @@ Pick a speech recognition backend in `whisrs setup` or `whisrs config`, or set `
 | `asr-sidecar` | When you stop | Your server (Parakeet, Nemotron, Moonshine, VibeVoice) | Free |
 | `openai-compatible-realtime` | While you talk | Your server (Lemonade or similar) | Free |
 | `local-transcribe` | While you talk, phrase by phrase | Your machine (Parakeet, Cohere Transcribe) | Free |
+| [`local-tinyasr`](docs/tinyasr.md) | Live drafts, final text at stop | Your machine (TinyASR) | Free |
 | `local-whisper` | While you talk, phrase by phrase | Your machine (whisper.cpp) | Free |
 
-For OpenRouter, pick `asr-sidecar` and OpenRouter as its server in `whisrs setup` or `whisrs config`, which list each model with its price; by hand it is `[asr-sidecar] url = "https://openrouter.ai/api/v1/audio/transcriptions"` ([OpenRouter](docs/configuration.md#openrouter)). For offline use, pick `local-transcribe` or `local-whisper`, and setup downloads the model ([offline models](docs/configuration.md#offline-models)). Local server recipes are in [contrib/asr-sidecars/](contrib/asr-sidecars/). More: [batch and streaming backends](docs/configuration.md#batch-and-streaming-backends), [ASR sidecar servers](docs/configuration.md#asr-sidecar-servers).
+For OpenRouter, pick `asr-sidecar` and OpenRouter as its server in `whisrs setup` or `whisrs config`, which list each model with its price; by hand it is `[asr-sidecar] url = "https://openrouter.ai/api/v1/audio/transcriptions"` ([OpenRouter](docs/configuration.md#openrouter)). For offline use, pick `local-tinyasr`, `local-transcribe` or `local-whisper`, and setup downloads the model ([offline models](docs/configuration.md#offline-models)). Local server recipes are in [contrib/asr-sidecars/](contrib/asr-sidecars/). More: [batch and streaming backends](docs/configuration.md#batch-and-streaming-backends), [ASR sidecar servers](docs/configuration.md#asr-sidecar-servers).
 
 ## Supported Environments
 
@@ -159,7 +160,7 @@ whisrs is a background daemon and a CLI you bind to any hotkey, not a GUI app. I
 whisrs is an open-source Linux dictation tool and an alternative to Wispr Flow and Superwhisper. Press a hotkey, speak, and the text is typed at your cursor in any app, on Wayland or X11, with cloud or offline speech recognition. See [how it compares](docs/comparison.md).
 
 **Does whisrs work offline?**
-whisrs works fully offline with the `local-transcribe` and `local-whisper` backends, which run Parakeet, Cohere Transcribe or whisper.cpp models on your machine: no API key, and no audio leaves it. `whisrs setup` downloads the model for you. Read-aloud and LLM commands can run on local servers too.
+whisrs works fully offline with the `local-tinyasr`, `local-transcribe` and `local-whisper` backends, which run TinyASR, Parakeet, Cohere Transcribe or whisper.cpp models on your machine: no API key, and no audio leaves it. `whisrs setup` downloads the model for you. Read-aloud and LLM commands can run on local servers too.
 
 **Does whisrs work on Wayland and GNOME?**
 whisrs works on every Wayland compositor, including GNOME and KDE Plasma, and on X11. See [Supported Environments](#supported-environments) for window tracking and overlay support.

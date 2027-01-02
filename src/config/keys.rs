@@ -65,7 +65,8 @@ pub fn key_summary_from(config: &Config, env: impl Fn(&str) -> Option<String>) -
             "WHISRS_OPENAI_API_KEY",
             config.openai.as_ref().map(|o| o.api_key.as_str()),
         ),
-        "local-whisper" | "local" | "local-transcribe" | "local-vosk" | "local-parakeet" => {
+        "local-whisper" | "local" | "local-tinyasr" | "local-transcribe" | "local-vosk"
+        | "local-parakeet" => {
             return KeySummary::NotNeeded;
         }
         "openai-compatible-realtime" => {

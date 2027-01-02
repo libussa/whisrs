@@ -1,5 +1,0 @@
-[tinyasr]
-languages = ["en", "fr"]
-default_language = "en"
-auto_detect = true
-second_pass = true

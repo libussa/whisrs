@@ -29,6 +29,7 @@
             version = "0.3.2";
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
+            cargoLock.outputHashes."tinyasr-0.1.0" = "sha256-AvUcVw184lruwFlKfQ2hLlDkqBSUENYg6C9u1OrnvRo=";
             buildFeatures = features;
 
             # CI runs the test suite; skipping it here keeps an install to one build.

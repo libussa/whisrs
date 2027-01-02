@@ -12,6 +12,7 @@ crates/*/Cargo.lock
 !/docs/comparison.md
 !/docs/config-reference.md
 !/docs/configuration.md
+!/docs/tinyasr.md
 !/docs/faq.md
 !/docs/gpu-acceleration.md
 !/docs/recording.md

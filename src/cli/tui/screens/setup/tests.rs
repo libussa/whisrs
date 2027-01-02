@@ -90,6 +90,7 @@ fn write(fixture: &mut Fixture) -> Option<Effect> {
 fn started(effects: Vec<Effect>, name: &str) -> u64 {
     let named = |source: &ModelSource| match source {
         ModelSource::Whisper(name) => name.clone(),
+        ModelSource::TinyAsr(pack) => pack.file.to_string(),
         ModelSource::Transcribe(model) => model.id.to_string(),
     };
     match effects.as_slice() {
@@ -2756,4 +2757,44 @@ fn read_aloud_onto_openrouter_drops_another_backends_voice() {
         assert_eq!(text_at(&fixture, "tts.model").as_deref(), model, "{voice}");
         assert_eq!(text_at(&fixture, "tts.voice").as_deref(), want, "{voice}");
     }
+}
+
+#[test]
+fn tinyasr_setup_downloads_missing_packs_in_order() {
+    let mut fixture = setup_on(None, &[]);
+    answer(&mut fixture, "general.backend", "local-tinyasr");
+    press(&mut fixture.app, "\n");
+    assert_eq!(
+        shown_rows(&fixture),
+        [
+            "local-tinyasr.languages",
+            "local-tinyasr.auto_detect",
+            "local-tinyasr.second_pass"
+        ]
+    );
+    press(&mut fixture.app, "\n");
+    assert_eq!(setup(&fixture).step, Step::Language);
+    let models = setup(&fixture).models.join("tinyasr");
+    std::fs::create_dir_all(&models).unwrap();
+    let mut effects = press(&mut fixture.app, "\n");
+    for pack in whisrs::config::tinyasr::LocalTinyAsrConfig::default()
+        .required()
+        .unwrap()
+    {
+        let id = started(effects, pack.file);
+        let path = models.join(pack.file);
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(pack.size)
+            .unwrap();
+        effects = fixture
+            .app
+            .update(Msg::Download(Download::Done {
+                id,
+                result: Ok(path),
+            }))
+            .into_iter()
+            .collect();
+    }
+    assert_eq!(setup(&fixture).step, Step::Mic);
 }

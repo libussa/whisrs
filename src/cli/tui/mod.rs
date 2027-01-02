@@ -553,7 +553,8 @@ fn perform(
                 None
             }
             Effect::Download { source, id } => {
-                workers.download(source, app.paths.models.clone(), id);
+                let dir = source.directory(&app.paths.models);
+                workers.download(source, dir, id);
                 None
             }
             Effect::CancelDownload(id) => {

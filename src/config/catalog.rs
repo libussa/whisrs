@@ -148,6 +148,10 @@ pub const BACKENDS: &[Entry] = &[
         "openai-compatible-realtime",
         "a realtime server of your own (Lemonade, llama.cpp)",
     ),
+    (
+        "local-tinyasr",
+        "TinyASR on this machine, offline with live drafts",
+    ),
     ("local-whisper", "whisper.cpp on this machine, offline"),
     (
         "local-transcribe",

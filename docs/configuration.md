@@ -107,7 +107,7 @@ The default `[input] backend = "auto"` uses the Wayland virtual keyboard or fall
 - `clipboard_fallback = true` also copies the text (only the remainder if a held modifier stopped typing).
 - `clipboard_only = true` always copies instead of typing or pasting. `whisrs cancel` never copies.
 
-**Drafts.** In `whisrs config`, choose **Typing > drafts** for Lemonade or `deepgram-streaming`.
+**Drafts.** In `whisrs config`, choose **Typing > drafts** for TinyASR, Lemonade or `deepgram-streaming`.
 Leave `paste` and `clipboard_only` off. The input method shows the latest words in a popup.
 Only final phrases enter the field, and cancelling or leaving the field dismisses the draft.
 
@@ -226,6 +226,7 @@ The reply of `whisrs command` and every `[[llm_commands]]` entry is typed at the
 Control characters such as Escape are removed from all text whisrs types, pastes or copies.
 
 ## Offline models
+[TinyASR](tinyasr.md) supports local drafts, language detection and an optional second pass.
 
 `local-whisper` and `local-transcribe` transcribe on your machine, with no key and no audio
 sent; a [GPU build](gpu-acceleration.md) runs them on the GPU. `local-whisper` runs
@@ -309,7 +310,6 @@ Lemonade finalizes each phrase at a pause with `turn_detection = "server-vad"`, 
 `whisrs setup` fills in `ws://localhost:12345/realtime`. Load the model after `pull` or Lemonade returns empty text.
 Enable [live drafts](#typing) with IBus or Fcitx 5, or use [whisrs-ibus](https://github.com/deebot/whisrs-ibus) on GNOME.
 
-[TinyASR](../contrib/asr-sidecars/tinyasr/) uses `lemonade` with `manual-commit` for multilingual dictation with an optional second pass.
 The `lemonade` profile also works with NVIDIA's Nemotron 3.5 ASR Streaming in
 [`nemo-speech`](../contrib/asr-sidecars/nemo-speech/). Run it with `--endpointing` to finalize each phrase at a pause.
 

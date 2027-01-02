@@ -34,13 +34,23 @@ pub enum Source {
     /// A `local-transcribe` catalog model, from its pinned URL, checked
     /// against its sha256.
     Transcribe(&'static TranscribeModel),
+    TinyAsr(&'static crate::config::tinyasr::Pack),
 }
 
 impl Source {
+    pub fn directory(&self, models: &Path) -> PathBuf {
+        if matches!(self, Self::TinyAsr(_)) {
+            models.join("tinyasr")
+        } else {
+            models.to_owned()
+        }
+    }
+
     /// The file it is saved as: `ggml-<name>.bin`, or the catalog entry's.
     pub fn file(&self) -> String {
         match self {
             Source::Whisper(name) => file_name(name),
+            Source::TinyAsr(model) => model.file.to_owned(),
             Source::Transcribe(model) => model.file.to_string(),
         }
     }
@@ -51,6 +61,7 @@ impl Source {
             Source::Whisper(name) => {
                 format!("{}/{}", whisper_base.trim_end_matches('/'), file_name(name))
             }
+            Source::TinyAsr(model) => model.url(),
             Source::Transcribe(model) => model.url(),
         }
     }
@@ -60,6 +71,7 @@ impl Source {
     fn sha256(&self) -> Option<&'static str> {
         match self {
             Source::Whisper(_) => None,
+            Source::TinyAsr(model) => Some(model.sha256),
             Source::Transcribe(model) => Some(model.sha256),
         }
     }
@@ -68,6 +80,7 @@ impl Source {
     fn refused(&self) -> Option<String> {
         let name = match self {
             Source::Whisper(name) => name.as_str(),
+            Source::TinyAsr(model) => model.file,
             Source::Transcribe(model) => model.file,
         };
         let file_name = !name.is_empty()

@@ -156,13 +156,17 @@ pub enum Outcome {
 pub enum Model {
     /// A GGML file this long.
     Ggml(u64),
+    TinyAsr(u64),
     /// A file, but not a whisper.cpp model.
     NotGgml,
     /// Not there, or not readable, and why.
     Missing(String),
     /// local-transcribe: a GGUF file this long, and the engine that said
     /// hello, summed up.
-    Ready { bytes: u64, engine: String },
+    Ready {
+        bytes: u64,
+        engine: String,
+    },
     /// local-transcribe: what stops it, and what to do.
     Unusable(String),
 }
@@ -172,7 +176,8 @@ impl Outcome {
     pub fn passed(&self) -> bool {
         matches!(
             self,
-            Outcome::Valid { .. } | Outcome::Model(Model::Ggml(_) | Model::Ready { .. })
+            Outcome::Valid { .. }
+                | Outcome::Model(Model::Ggml(_) | Model::TinyAsr(_) | Model::Ready { .. })
         )
     }
 }
@@ -191,6 +196,9 @@ impl fmt::Display for Outcome {
             }
             Outcome::Model(Model::Ggml(bytes)) => {
                 write!(f, "a whisper.cpp model, {} MB", bytes / 1_000_000)
+            }
+            Outcome::Model(Model::TinyAsr(bytes)) => {
+                write!(f, "TinyASR packs, {} MB", bytes / 1_000_000)
             }
             Outcome::Model(Model::NotGgml) => f.write_str("not a whisper.cpp model file"),
             Outcome::Model(Model::Missing(why) | Model::Unusable(why)) => f.write_str(why),
@@ -244,6 +252,25 @@ pub fn check(
                 outcome: Outcome::Model(model_file(&model_path(config))),
                 source: Source::None,
             },
+            "local-tinyasr" => {
+                let files = config.local_tinyasr.clone().unwrap_or_default().required();
+                let result = match files {
+                    Err(e) => Model::Unusable(e),
+                    Ok(files) => match files
+                        .iter()
+                        .find(|f| !f.installed(&super::default_model_dir()))
+                    {
+                        Some(f) => {
+                            Model::Unusable(format!("run whisrs setup to download {}", f.file))
+                        }
+                        None => Model::TinyAsr(files.iter().map(|f| f.size).sum()),
+                    },
+                };
+                Tested {
+                    outcome: Outcome::Model(result),
+                    source: Source::None,
+                }
+            }
             "local-transcribe" => Tested {
                 outcome: Outcome::Model(transcribe(config, endpoints)),
                 source: Source::None,

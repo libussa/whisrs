@@ -3682,6 +3682,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=82df8aaa266baacd80f54f80459028dd24e55b31#82df8aaa266baacd80f54f80459028dd24e55b31"
+
+[[package]]
 name = "tinystr"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4430,6 +4435,7 @@ dependencies = [
  "evdev",
  "filler-remove",
  "flacenc",
+ "flate2",
  "fontdue",
  "futures-util",
  "hound",
@@ -4455,6 +4461,7 @@ dependencies = [
  "terminal-colorsaurus",
  "thiserror 2.0.18",
  "tiny-skia",
+ "tinyasr",
  "tokio",
  "tokio-tungstenite",
  "toml",

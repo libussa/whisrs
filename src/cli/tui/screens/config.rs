@@ -2622,6 +2622,7 @@ pub fn key_target(path: &str) -> Option<TestTarget> {
         "asr-sidecar.api_key" => backend("asr-sidecar"),
         "openai-compatible-realtime.api_key" => backend("openai-compatible-realtime"),
         "local-whisper.model_path" => backend("local-whisper"),
+        "local-tinyasr.languages" => backend("local-tinyasr"),
         "local-transcribe.model" => backend("local-transcribe"),
         "tts.api_key" => Some(TestTarget::Tts),
         "llm.api_key" => Some(TestTarget::Llm),
@@ -2640,7 +2641,7 @@ pub fn test_word(test: &Test, spin: usize, ui: &Ui) -> (String, Tone) {
     let (word, tone) = match &tested.outcome {
         Checked::Valid { .. } => ("valid", Tone::Ok),
         Checked::Model(Model::Ggml(_)) => ("a model", Tone::Ok),
-        Checked::Model(Model::Ready { .. }) => ("ready", Tone::Ok),
+        Checked::Model(Model::TinyAsr(_) | Model::Ready { .. }) => ("ready", Tone::Ok),
         Checked::Model(Model::Unusable(_)) => ("not ready", Tone::Error),
         Checked::Model(_) => ("not a model", Tone::Error),
         Checked::Rejected => ("rejected", Tone::Error),

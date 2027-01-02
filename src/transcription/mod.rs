@@ -8,6 +8,7 @@ pub mod local_transcribe;
 pub mod local_vosk;
 #[cfg(feature = "local-whisper")]
 pub mod local_whisper;
+pub(crate) mod tinyasr;
 #[cfg(not(feature = "local-whisper"))]
 pub mod local_whisper {
     //! Stub when local-whisper feature is disabled.

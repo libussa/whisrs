@@ -90,14 +90,6 @@ impl OpenAiCompatibleRealtimeBackend {
         if request.model.trim().is_empty() {
             request.model = self.model.clone();
         }
-        // TinyASR accepts a language in Lemonade's model field. Opt in
-        // explicitly so regular Lemonade model names stay untouched.
-        if self.profile == OpenAiRealtimeProfile::Lemonade
-            && request.model == "tinyasr"
-            && !request.language.is_empty()
-        {
-            request.model.clone_from(&request.language);
-        }
         request
     }
 
@@ -357,18 +349,6 @@ mod tests {
         });
 
         assert_eq!(request.model, "Whisper-Tiny");
-    }
-
-    #[test]
-    fn only_tinyasr_uses_the_requested_language_as_model() {
-        let backend = lemonade(LOCAL_URL);
-        let mut request = test_request();
-        request.language = "es".into();
-        assert_eq!(backend.request_for_call(&request).model, "Whisper-Tiny");
-        request.model = "tinyasr".into();
-        assert_eq!(backend.request_for_call(&request).model, "es");
-        request.language = "auto".into();
-        assert_eq!(backend.request_for_call(&request).model, "auto");
     }
 
     #[test]
