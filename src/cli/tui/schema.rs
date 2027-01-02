@@ -157,6 +157,7 @@ pub enum Source {
     /// local-transcribe's catalog, each marked when downloaded, then the
     /// other `.gguf` files in the models folder, on a worker.
     TranscribeModels,
+    TinyAsrLanguages,
 }
 
 impl Source {
@@ -352,13 +353,14 @@ fn check_url(input: &str) -> Result<String, String> {
 
 /// A language as `-l` takes it, stored normalized, and one whisrs knows:
 /// `auto`, `multi` (Deepgram), or a tag whose primary subtag is in the
-/// language table (`en-US`, `zh-Hans`). `-l` itself stays structural
+/// language table (`en-US`, `zh-Hans`) or TinyASR catalog. `-l` itself stays structural
 /// (`validate_language_override`): backends accept different sets.
 fn check_language(input: &str) -> Result<String, String> {
     let tag = whisrs::validate_language_override(input)?;
     let primary = tag.split('-').next().unwrap_or_default();
     if matches!(tag.as_str(), "auto" | "multi")
         || catalog::find(catalog::LANGUAGES, primary).is_some()
+        || whisrs::config::tinyasr::resolve(&tag).is_ok()
     {
         return Ok(tag);
     }
@@ -684,6 +686,29 @@ const BACKEND: &[Field] = &[
         "whisper.cpp flash attention. Only helps on some GPU builds.",
         Gate::LocalWhisper,
     ),
+    field(
+        "local-tinyasr.languages",
+        "TinyASR languages",
+        Kind::List {
+            empty: "select languages",
+            items: Some((Source::TinyAsrLanguages, |code| {
+                whisrs::config::tinyasr::resolve(code).map(|(lang, _)| lang.into())
+            })),
+        },
+        "Enabled language codes. The first is the fallback. Run whisrs setup to download missing packs.",
+    ),
+    field(
+        "local-tinyasr.auto_detect",
+        "detect language",
+        Kind::Bool,
+        "When general.language is auto, detect one enabled language per dictation.",
+    ),
+    field(
+        "local-tinyasr.second_pass",
+        "second pass",
+        Kind::Bool,
+        "Decode the full dictation again before inserting text.",
+    ),
     gated(
         "local-transcribe.model",
         "transcribe model",
@@ -881,7 +906,7 @@ const TYPING: &[Field] = &[
         "input.drafts",
         "drafts",
         Kind::Choice(catalog::DRAFT_PROVIDERS),
-        "Show a draft popup for Lemonade or deepgram-streaming. \
+        "Show a draft popup for TinyASR, Lemonade or deepgram-streaming. \
          Ignored with paste or clipboard_only.",
     ),
     field(
@@ -1713,6 +1738,11 @@ mod tests {
             local_parakeet: Some(LocalParakeetConfig {
                 model_path: "p".into(),
             }),
+            local_tinyasr: Some(whisrs::config::tinyasr::LocalTinyAsrConfig {
+                languages: vec!["fr".into()],
+                auto_detect: false,
+                second_pass: false,
+            }),
             local_transcribe: Some(LocalTranscribeConfig {
                 model: some("m"),
                 device: TranscribeDevice::Gpu,
@@ -1896,7 +1926,7 @@ mod tests {
             stale.is_empty(),
             "rows for keys that do not exist: {stale:?}"
         );
-        assert_eq!(table.len(), 23);
+        assert_eq!(table.len(), 24);
     }
 
     /// The field names `T`'s `Deserialize` declares: every one, an `Option`
@@ -1965,6 +1995,10 @@ mod tests {
             ("local-whisper", fields_of::<LocalWhisperConfig>()),
             ("local-vosk", fields_of::<LocalVoskConfig>()),
             ("local-parakeet", fields_of::<LocalParakeetConfig>()),
+            (
+                "local-tinyasr",
+                fields_of::<whisrs::config::tinyasr::LocalTinyAsrConfig>(),
+            ),
             ("local-transcribe", fields_of::<LocalTranscribeConfig>()),
             ("asr-sidecar", fields_of::<AsrSidecarConfig>()),
             (

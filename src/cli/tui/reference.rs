@@ -41,6 +41,11 @@ const GUIDES: &[(&str, &str, &str)] = &[
     ),
     ("[hotkeys]", "Hotkeys", "configuration.md#hotkeys"),
     (
+        "[local-tinyasr]",
+        "Offline models",
+        "configuration.md#offline-models",
+    ),
+    (
         "[local-transcribe]",
         "Offline models",
         "configuration.md#offline-models",
@@ -138,6 +143,7 @@ fn source(source: Source, check: Option<Check>) -> String {
         Source::Languages { auto: true } => {
             "`auto`, or a language code (`en`, `pt-BR`)".to_string()
         }
+        Source::TinyAsrLanguages => "TinyASR language codes".into(),
         Source::Languages { auto: false } => "language codes (`en`, `pt-BR`)".to_string(),
         Source::TtsModels => "the backend's models (whisrs config lists them)".to_string(),
         Source::TtsVoices => "the model's voices (whisrs config lists them)".to_string(),
