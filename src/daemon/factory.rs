@@ -13,12 +13,12 @@ pub(crate) use whisrs::transcription::factory::resolve_tts_api_key;
 
 /// The dictation backend: the one `[general] backend` names.
 ///
-/// `local-transcribe` is warmed here: its engine starts and loads the model
+/// A GGUF model is warmed here: its engine starts and loads the model
 /// in the background, so the first dictation does not wait for it. A
 /// recording on another backend builds its own, which starts on first use.
 pub(crate) fn create_backend(config: &Config) -> Arc<dyn TranscriptionBackend> {
     let name = config.general.backend.as_str();
-    if canonical_backend_name(name) == "local-transcribe" {
+    if canonical_backend_name(name) == "local-transcribe" && !config.uses_tinyasr() {
         let backend = local_transcribe_backend(config);
         backend.warm();
         return Arc::new(backend);

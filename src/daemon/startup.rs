@@ -238,7 +238,6 @@ fn default_config() -> Config {
         local_whisper: None,
         local_vosk: None,
         local_parakeet: None,
-        local_tinyasr: None,
         local_transcribe: None,
         asr_sidecar: None,
         openai_compatible_realtime: None,

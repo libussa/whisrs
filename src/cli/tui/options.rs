@@ -307,6 +307,12 @@ fn choice_picks(path: &str, choices: &[Opt], form: &Form, lists: &Lists) -> Vec<
                 pick.refused =
                     schema::backend_refusal(opt.0).map(|(short, why)| (short.to_string(), why));
             }
+            if path == "recording.backend" && opt.0 == "local-transcribe" && form.config().uses_tinyasr() {
+                pick.refused = Some((
+                    "not file-capable".into(),
+                    "TinyASR only transcribes live audio. Pick a different recording backend or a GGUF model.".into(),
+                ));
+            }
             if path.starts_with("agents.") && path.ends_with(".harness") {
                 pick.note = harness_note(path, opt.0, form, lists);
             }
@@ -538,6 +544,10 @@ fn source_picks(from: Source, config: &Config, lists: &Lists) -> (Vec<Pick>, Loa
                     }
                 })
                 .collect();
+            picks.push(Pick::of((
+                "tinyasr",
+                "TinyASR, live CPU drafts, language packs and optional second pass",
+            )));
             // The other .gguf files: a catalog model's is listed by its id.
             picks.extend(
                 files
@@ -1028,6 +1038,7 @@ mod tests {
                 "cohere-2-nano",
                 "parakeet-v3",
                 "cohere-2",
+                "tinyasr",
                 own.as_str()
             ]
         );

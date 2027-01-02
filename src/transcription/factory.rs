@@ -229,9 +229,9 @@ pub fn create_backend_named(name: &str, config: &Config) -> Arc<dyn Transcriptio
                 .with_segmentation(&local_whisper.segmentation, local_whisper.phrase_silence_ms),
             )
         }
-        "local-tinyasr" => Arc::new(super::tinyasr::Backend::new(
-            config.local_tinyasr.clone().unwrap_or_default(),
-        )),
+        "local-transcribe" if config.uses_tinyasr() => {
+            Arc::new(super::tinyasr::Backend::new(config.tinyasr_settings()))
+        }
         "local-transcribe" => Arc::new(local_transcribe_backend(config)),
         "local-vosk" => {
             let model_path = config
@@ -385,6 +385,7 @@ pub fn model_for_backend(name: &str, config: &Config) -> String {
             .map(|v| v.model.clone())
             .unwrap_or_else(|| "Whisper-Tiny".to_string()),
         "local-whisper" | "local" => "base.en".to_string(),
+        "local-transcribe" if config.uses_tinyasr() => "tinyasr".into(),
         // The catalog id, or the path as written; empty when no model takes
         // the language.
         "local-transcribe" => config
@@ -394,7 +395,6 @@ pub fn model_for_backend(name: &str, config: &Config) -> String {
                 None => file.path.display().to_string(),
             })
             .unwrap_or_default(),
-        "local-tinyasr" => "tinyasr".into(),
         "local-vosk" => "small-en-us".to_string(),
         "local-parakeet" => "eou-120m".to_string(),
         "asr-sidecar" | "asr" | "vibevoice" => asr_sidecar_model(config),
@@ -458,7 +458,7 @@ pub fn backend_identity(name: &str, config: &Config) -> String {
         "asr-sidecar" => format!("url={}", asr_sidecar_url(config)),
         // The file, not the catalog id: a model swapped under the same name
         // re-transcribes. The device can change the numbers slightly.
-        "local-tinyasr" => format!("{:?}", config.local_tinyasr.clone().unwrap_or_default()),
+        "local-transcribe" if config.uses_tinyasr() => format!("{:?}", config.tinyasr_settings()),
         "local-transcribe" => format!(
             "model_path={}\ndevice={}",
             config
@@ -491,9 +491,8 @@ pub fn recording_backend_name(config: &Config) -> anyhow::Result<String> {
         .unwrap_or(config.general.backend.as_str());
     match name {
         "deepgram-streaming" => Ok("deepgram".to_string()),
-        "openai-realtime" | "openai-compatible-realtime" | "local-tinyasr" => {
-            Err(super::live_only_error(name))
-        }
+        "local-transcribe" if config.uses_tinyasr() => Err(super::live_only_error("TinyASR")),
+        "openai-realtime" | "openai-compatible-realtime" => Err(super::live_only_error(name)),
         "deepgram" | "groq" | "openai" | "local-whisper" | "local" | "local-transcribe"
         | "asr-sidecar" | "asr" | "vibevoice" | "local-vosk" | "local-parakeet" => {
             Ok(name.to_string())
@@ -601,7 +600,6 @@ mod tests {
             local_whisper: None,
             local_vosk: None,
             local_parakeet: None,
-            local_tinyasr: None,
             local_transcribe: None,
             asr_sidecar: Some(crate::AsrSidecarConfig {
                 url: "http://127.0.0.1:8765/transcribe".to_string(),
@@ -911,6 +909,33 @@ mod tests {
             chunk_secs: Option<u32>,
         }
 
+        #[test]
+        fn tinyasr_is_live_only_under_local_transcribe() {
+            let config: Config = toml::from_str(
+                r#"
+                [general]
+                backend = "local-transcribe"
+                language = "es"
+                [local-transcribe]
+                model = "tinyasr"
+                [local-transcribe.tinyasr]
+                languages = ["en", "fr", "es"]
+                second_pass = false
+            "#,
+            )
+            .unwrap();
+            config.validate().unwrap();
+            assert!(!config.tinyasr_settings().second_pass);
+            assert_eq!(model_for_backend("local-transcribe", &config), "tinyasr");
+            assert!(create_backend_named("local-transcribe", &config)
+                .draft_stream()
+                .is_some());
+            assert!(recording_backend_name(&config)
+                .unwrap_err()
+                .to_string()
+                .contains("TinyASR"));
+        }
+
         /// The names `Config::validate` routes, read off its unknown-backend
         /// error because `BACKEND_NAMES` is private to `config::types`. Aliases are
         /// not advertised there, so they are listed by hand below.
@@ -1033,14 +1058,6 @@ mod tests {
                          languages = [\"en\", \"de\"]\n",
                         )
                         .unwrap(),
-                    )),
-                    chunk_secs: None,
-                },
-                RecordingCase {
-                    name: "local-tinyasr",
-                    resolves_to: None,
-                    backend: Box::new(crate::transcription::tinyasr::Backend::new(
-                        Default::default(),
                     )),
                     chunk_secs: None,
                 },

@@ -252,8 +252,8 @@ pub fn check(
                 outcome: Outcome::Model(model_file(&model_path(config))),
                 source: Source::None,
             },
-            "local-tinyasr" => {
-                let files = config.local_tinyasr.clone().unwrap_or_default().required();
+            "local-transcribe" if config.uses_tinyasr() => {
+                let files = config.tinyasr_settings().required();
                 let result = match files {
                     Err(e) => Model::Unusable(e),
                     Ok(files) => match files

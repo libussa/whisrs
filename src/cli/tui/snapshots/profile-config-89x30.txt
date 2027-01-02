@@ -3,22 +3,22 @@
    │                                                                                 │
    │   Backend & keys                                                                │
    │                                                                                 │
-   │ ▌ backend            ◂ local-whisper ▸                                 profile  │
-   │   deepgram api_key   set ****9f2c                                    base only  │
-   │   deepgram model     nova-3                                               base  │
-   │   smart format       on                                                   base  │
-   │   numerals           off                                                  base  │
-   │   paragraphs         off                                                  base  │
-   │   groq api_key       WHISRS_GROQ_API_KEY (this shell)                base only  │
-   │   groq model         whisper-large-v3-turbo                               base  │
-   │   openai api_key     not set                                         base only  │
-   │   openai model       gpt-transcribe                                       base  │
-   │   openai languages   none                                                 base  │
-   │   whisper model      /m/ggml-base.bin                                  profile  │
-   │   segmentation       silence                                              base  │
-   │   phrase silence     400 ms                                               base  │
-   │   flash_attn         off                                                  base  │
-   │   TinyASR languages  en, fr                                               base  │
+   │ ▌ backend           ◂ local-whisper ▸                                  profile  │
+   │   deepgram api_key  set ****9f2c                                     base only  │
+   │   deepgram model    nova-3                                                base  │
+   │   smart format      on                                                    base  │
+   │   numerals          off                                                   base  │
+   │   paragraphs        off                                                   base  │
+   │   groq api_key      WHISRS_GROQ_API_KEY (this shell)                 base only  │
+   │   groq model        whisper-large-v3-turbo                                base  │
+   │   openai api_key    not set                                          base only  │
+   │   openai model      gpt-transcribe                                        base  │
+   │   openai languages  none                                                  base  │
+   │   whisper model     /m/ggml-base.bin                                   profile  │
+   │   segmentation      silence                                               base  │
+   │   phrase silence    400 ms                                                base  │
+   │   flash_attn        off                                                   base  │
+   │   transcribe model  by language (cohere-2-nano)                           base  │
    │                                                                                 │
    │   The transcription backend. Its key or model is below. local-vosk and          │
    │   local-parakeet are not implemented yet (local-transcribe runs Parakeet); set  │

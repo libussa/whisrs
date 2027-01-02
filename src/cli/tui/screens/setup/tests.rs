@@ -2762,14 +2762,21 @@ fn read_aloud_onto_openrouter_drops_another_backends_voice() {
 #[test]
 fn tinyasr_setup_downloads_missing_packs_in_order() {
     let mut fixture = setup_on(None, &[]);
-    answer(&mut fixture, "general.backend", "local-tinyasr");
+    answer(&mut fixture, "general.backend", "local-transcribe");
+    press(&mut fixture.app, "\n");
+    fixture
+        .app
+        .update(Msg::Listed(Listing::Models(Ok(Vec::new()))));
+    press(&mut fixture.app, " ");
+    type_text(&mut fixture.app, "tinyasr");
     press(&mut fixture.app, "\n");
     assert_eq!(
         shown_rows(&fixture),
         [
-            "local-tinyasr.languages",
-            "local-tinyasr.auto_detect",
-            "local-tinyasr.second_pass"
+            "local-transcribe.model",
+            "local-transcribe.tinyasr.languages",
+            "local-transcribe.tinyasr.auto_detect",
+            "local-transcribe.tinyasr.second_pass"
         ]
     );
     press(&mut fixture.app, "\n");

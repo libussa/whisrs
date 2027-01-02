@@ -385,7 +385,10 @@ fn check_expected_language(input: &str) -> Result<String, String> {
 /// file of your own (a `.gguf`), stored trimmed.
 fn check_transcribe_model(input: &str) -> Result<String, String> {
     let input = input.trim();
-    if catalog::find_transcribe_model(input).is_some() || input.starts_with('/') {
+    if input == "tinyasr"
+        || catalog::find_transcribe_model(input).is_some()
+        || input.starts_with('/')
+    {
         return Ok(input.to_string());
     }
     Err(format!(
@@ -685,29 +688,6 @@ const BACKEND: &[Field] = &[
         "whisper.cpp flash attention. Only helps on some GPU builds.",
         Gate::LocalWhisper,
     ),
-    field(
-        "local-tinyasr.languages",
-        "TinyASR languages",
-        Kind::List {
-            empty: "select languages",
-            items: Some((Source::TinyAsrLanguages, |code| {
-                whisrs::config::tinyasr::resolve(code).map(|(lang, _)| lang.into())
-            })),
-        },
-        "Enabled language codes. The first is the fallback. Run whisrs setup to download missing packs.",
-    ),
-    field(
-        "local-tinyasr.auto_detect",
-        "detect language",
-        Kind::Bool,
-        "When general.language is auto, detect one enabled language per dictation.",
-    ),
-    field(
-        "local-tinyasr.second_pass",
-        "second pass",
-        Kind::Bool,
-        "Decode the full dictation again before inserting text.",
-    ),
     gated(
         "local-transcribe.model",
         "transcribe model",
@@ -717,7 +697,7 @@ const BACKEND: &[Field] = &[
             from: Some(Source::TranscribeModels),
             check: Some(check_transcribe_model),
         },
-        "The model local-transcribe runs: a catalog model, which whisrs setup downloads into \
+        "Pick tinyasr for live CPU drafts, a catalog model, which whisrs setup downloads into \
          the models folder and checks against its sha256, or the full path of a .gguf file of \
          your own, used as it is. Unset, the catalog model for [general] language.",
         Gate::LocalTranscribe,
@@ -728,6 +708,29 @@ const BACKEND: &[Field] = &[
         Kind::Choice(catalog::TRANSCRIBE_DEVICES),
         "Where the model runs. gpu needs a GPU build (vulkan, cuda or hipblas) and a GPU.",
         Gate::LocalTranscribe,
+    ),
+    field(
+        "local-transcribe.tinyasr.languages",
+        "TinyASR languages",
+        Kind::List {
+            empty: "select languages",
+            items: Some((Source::TinyAsrLanguages, |code| {
+                whisrs::config::tinyasr::resolve(code).map(|(lang, _)| lang.into())
+            })),
+        },
+        "Enabled language codes. The first is the fallback. Run whisrs setup to download missing packs.",
+    ),
+    field(
+        "local-transcribe.tinyasr.auto_detect",
+        "detect language",
+        Kind::Bool,
+        "When general.language is auto, detect one enabled language per dictation.",
+    ),
+    field(
+        "local-transcribe.tinyasr.second_pass",
+        "second pass",
+        Kind::Bool,
+        "Decode the full dictation again before inserting text.",
     ),
     field(
         "asr-sidecar.url",
@@ -1737,12 +1740,12 @@ mod tests {
             local_parakeet: Some(LocalParakeetConfig {
                 model_path: "p".into(),
             }),
-            local_tinyasr: Some(whisrs::config::tinyasr::LocalTinyAsrConfig {
-                languages: vec!["fr".into()],
-                auto_detect: false,
-                second_pass: false,
-            }),
             local_transcribe: Some(LocalTranscribeConfig {
+                tinyasr: Some(whisrs::config::tinyasr::LocalTinyAsrConfig {
+                    languages: vec!["fr".into()],
+                    auto_detect: false,
+                    second_pass: false,
+                }),
                 model: some("m"),
                 device: TranscribeDevice::Gpu,
             }),
@@ -1925,7 +1928,7 @@ mod tests {
             stale.is_empty(),
             "rows for keys that do not exist: {stale:?}"
         );
-        assert_eq!(table.len(), 24);
+        assert_eq!(table.len(), 23);
     }
 
     /// The field names `T`'s `Deserialize` declares: every one, an `Option`
@@ -1995,7 +1998,7 @@ mod tests {
             ("local-vosk", fields_of::<LocalVoskConfig>()),
             ("local-parakeet", fields_of::<LocalParakeetConfig>()),
             (
-                "local-tinyasr",
+                "local-transcribe.tinyasr",
                 fields_of::<whisrs::config::tinyasr::LocalTinyAsrConfig>(),
             ),
             ("local-transcribe", fields_of::<LocalTranscribeConfig>()),

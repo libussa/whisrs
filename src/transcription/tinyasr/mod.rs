@@ -112,7 +112,7 @@ impl TranscriptionBackend for Backend {
         StreamText::Phrases
     }
     async fn transcribe_segments(&self, _: &[u8], _: &TranscriptionConfig) -> Result<Transcript> {
-        Err(super::live_only_error("local-tinyasr"))
+        Err(super::live_only_error("TinyASR"))
     }
     fn max_segment_chunk_secs(&self, _: &TranscriptionConfig) -> Option<u32> {
         None

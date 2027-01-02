@@ -226,11 +226,11 @@ The reply of `whisrs command` and every `[[llm_commands]]` entry is typed at the
 Control characters such as Escape are removed from all text whisrs types, pastes or copies.
 
 ## Offline models
-[TinyASR](tinyasr.md) supports local drafts, language detection and an optional second pass.
+For live CPU drafts and a second pass, choose [`tinyasr`](tinyasr.md) under `local-transcribe`.
 
 `local-whisper` and `local-transcribe` transcribe on your machine, with no key and no audio
-sent; a [GPU build](gpu-acceleration.md) runs them on the GPU. `local-whisper` runs
-whisper.cpp in `whisrsd`, and `local-transcribe` runs the models below in `whisrs-engine`, a
+sent. A [GPU build](gpu-acceleration.md) accelerates Whisper and GGUF models. `local-whisper` runs
+whisper.cpp in `whisrsd`, and `local-transcribe` runs the GGUF models below in `whisrs-engine`, a
 worker `whisrsd` starts beside itself ([errors](troubleshooting.md#local-transcribe-errors)).
 
 | `[local-transcribe] model` | Languages | Vocabulary | Size | License |
@@ -241,7 +241,7 @@ worker `whisrsd` starts beside itself ([errors](troubleshooting.md#local-transcr
 | `cohere-2` | the 14 of `cohere-2-nano` | No | 1.4 GB | Apache-2.0 |
 
 - `whisrs setup` downloads the model into `~/.local/share/whisrs/models/` and checks its
-  sha256. Any other `model` is the full path of a `.gguf` file (`~/` works), used as it is.
+  sha256. Any other `model` besides `tinyasr` is the full path of a `.gguf` file (`~/` works), used as it is.
 - Unset, `model` follows `[general] language`: `parakeet-unified-en` for `en`,
   `cohere-2-nano` for `auto`, else the first of `cohere-2-nano` and `parakeet-v3` that lists
   it. A language none of them lists needs `local-whisper`.

@@ -41,7 +41,7 @@ const GUIDES: &[(&str, &str, &str)] = &[
     ),
     ("[hotkeys]", "Hotkeys", "configuration.md#hotkeys"),
     (
-        "[local-tinyasr]",
+        "[local-transcribe.tinyasr]",
         "Offline models",
         "configuration.md#offline-models",
     ),
@@ -158,7 +158,7 @@ fn source(source: Source, check: Option<Check>) -> String {
         }
         Source::ModelFiles => "a `ggml-*.bin` file".to_string(),
         Source::TranscribeModels => format!(
-            "a catalog model ({}), or the full path of a `.gguf` file",
+            "`tinyasr`, a catalog model ({}), or the full path of a `.gguf` file",
             catalog::TRANSCRIBE_MODELS
                 .iter()
                 .map(|m| code(m.id))

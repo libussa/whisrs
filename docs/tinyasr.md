@@ -1,15 +1,16 @@
 # Offline dictation with TinyASR
 
-1. Run `whisrs setup`, choose `local-tinyasr` and select the languages you use.
+1. Run `whisrs setup`, choose `local-transcribe` and press Space on the model row.
+   Pick `tinyasr`, then select the languages you use.
 2. Select `auto` on the language step. Press Enter to download missing packs.
 3. Finish setup and run `whisrs restart`. Bind `whisrs toggle` to a desktop shortcut.
    On KDE Plasma, add a command in System Settings → Keyboard → Shortcuts.
 4. To see the draft while speaking, set up [IBus or Fcitx 5](configuration.md#typing).
    With ordinary typing, the text appears once at stop.
 
-The daemon runs TinyASR directly on the CPU. If you previously used the experimental
-WebSocket server, stop it and select the new backend. You can remove the old
-`[openai-compatible-realtime]` settings if no other profile needs them.
+The full build includes the model picker. The daemon runs TinyASR directly on
+the CPU and ignores `[local-transcribe] device`. Switching back to a GGUF model
+restores the device setting. Meeting recordings need a separate backend.
 
 ## Configuration
 
@@ -18,10 +19,13 @@ into `config.toml` or change the values in `whisrs config`.
 
 ```toml
 [general]
-backend = "local-tinyasr"
+backend = "local-transcribe"
 language = "auto"
 
-[local-tinyasr]
+[local-transcribe]
+model = "tinyasr"
+
+[local-transcribe.tinyasr]
 languages = ["en", "fr", "de", "es"]
 auto_detect = true
 second_pass = true

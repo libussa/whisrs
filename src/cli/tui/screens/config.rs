@@ -1167,6 +1167,11 @@ impl ConfigScreen {
 
     /// Whether `field` of `section` passes the filter.
     fn passes(&self, section: &Section, field: &Field) -> bool {
+        if field.path.starts_with("local-transcribe.tinyasr.") && !self.form.config().uses_tinyasr()
+            || field.path == "local-transcribe.device" && self.form.config().uses_tinyasr()
+        {
+            return false;
+        }
         let query = self.filter.to_lowercase();
         query.is_empty()
             || section.title.to_lowercase().contains(&query)
@@ -2622,8 +2627,9 @@ pub fn key_target(path: &str) -> Option<TestTarget> {
         "asr-sidecar.api_key" => backend("asr-sidecar"),
         "openai-compatible-realtime.api_key" => backend("openai-compatible-realtime"),
         "local-whisper.model_path" => backend("local-whisper"),
-        "local-tinyasr.languages" => backend("local-tinyasr"),
-        "local-transcribe.model" => backend("local-transcribe"),
+        "local-transcribe.tinyasr.languages" | "local-transcribe.model" => {
+            backend("local-transcribe")
+        }
         "tts.api_key" => Some(TestTarget::Tts),
         "llm.api_key" => Some(TestTarget::Llm),
         _ => None,

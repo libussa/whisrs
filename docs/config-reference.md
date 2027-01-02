@@ -19,7 +19,7 @@ Guide: [Batch and streaming backends](configuration.md#batch-and-streaming-backe
 | `audio_feedback` | bool | `false` | `true`, `false` | Tones when dictation starts, stops and is done. |
 | `audio_feedback_volume` | number | `0.5` | 0 to 1 | Volume of the tones. |
 | `tray` | bool | `true` | `true`, `false` | Show the tray icon. It needs a StatusNotifierItem tray host, such as waybar's tray module, KDE Plasma, or GNOME with the AppIndicator extension. Needs the `tray` build feature. |
-| `backend` | string | `groq` | `groq`, `deepgram-streaming`, `deepgram`, `openai-realtime`, `openai`, `openai-compatible-realtime`, `local-tinyasr`, `local-whisper`, `local-transcribe`, `asr-sidecar`, `local-vosk` (coming soon), `local-parakeet` (coming soon) | The transcription backend. Its key or model is below. local-vosk and local-parakeet are not implemented yet (local-transcribe runs Parakeet); set their model_path in config.toml. |
+| `backend` | string | `groq` | `groq`, `deepgram-streaming`, `deepgram`, `openai-realtime`, `openai`, `openai-compatible-realtime`, `local-whisper`, `local-transcribe`, `asr-sidecar`, `local-vosk` (coming soon), `local-parakeet` (coming soon) | The transcription backend. Its key or model is below. local-vosk and local-parakeet are not implemented yet (local-transcribe runs Parakeet); set their model_path in config.toml. |
 | `vocabulary` | list | none | strings | Names and terms sent to the backend as a hint. With a vocabulary.txt, a changed list is written back there whole. |
 | `prompt` | string | unset | text | Free-form context for the backend: style, register. Local whisper sends it with every phrase, so write it in the language you dictate in. |
 | `remove_filler_words` | bool | `false` | `true`, `false` | Strip filler words (um, uh) from each dictation. Built-in list: English and Russian. |
@@ -65,7 +65,16 @@ Needs the `local-whisper` build feature.
 | `phrase_silence_ms` | integer (ms) | `400` | 0 to 10000 | The silence that ends a phrase with silence segmentation. Shorter types sooner, in smaller pieces; longer keeps a phrase together and types it later. |
 | `flash_attn` | bool | `false` | `true`, `false` | whisper.cpp flash attention. Only helps on some GPU builds. |
 
-## [local-tinyasr]
+## [local-transcribe]
+
+Needs the `local-transcribe` build feature. Guide: [Offline models](configuration.md#offline-models).
+
+| Key | Type | Default | Values | Description |
+|---|---|---|---|---|
+| `model` | string | unset (by language) | `tinyasr`, a catalog model (`parakeet-unified-en`, `cohere-2-nano`, `parakeet-v3`, `cohere-2`), or the full path of a `.gguf` file | Pick tinyasr for live CPU drafts, a catalog model, which whisrs setup downloads into the models folder and checks against its sha256, or the full path of a .gguf file of your own, used as it is. Unset, the catalog model for [general] language. |
+| `device` | string | `auto` | `auto`, `cpu`, `gpu` | Where the model runs. gpu needs a GPU build (vulkan, cuda or hipblas) and a GPU. |
+
+## [local-transcribe.tinyasr]
 
 Guide: [Offline models](configuration.md#offline-models).
 
@@ -74,15 +83,6 @@ Guide: [Offline models](configuration.md#offline-models).
 | `languages` | list | `en`, `fr` | TinyASR language codes | Enabled language codes. The first is the fallback. Run whisrs setup to download missing packs. |
 | `auto_detect` | bool | `true` | `true`, `false` | When general.language is auto, detect one enabled language per dictation. |
 | `second_pass` | bool | `true` | `true`, `false` | Decode the full dictation again before inserting text. |
-
-## [local-transcribe]
-
-Needs the `local-transcribe` build feature. Guide: [Offline models](configuration.md#offline-models).
-
-| Key | Type | Default | Values | Description |
-|---|---|---|---|---|
-| `model` | string | unset (by language) | a catalog model (`parakeet-unified-en`, `cohere-2-nano`, `parakeet-v3`, `cohere-2`), or the full path of a `.gguf` file | The model local-transcribe runs: a catalog model, which whisrs setup downloads into the models folder and checks against its sha256, or the full path of a .gguf file of your own, used as it is. Unset, the catalog model for [general] language. |
-| `device` | string | `auto` | `auto`, `cpu`, `gpu` | Where the model runs. gpu needs a GPU build (vulkan, cuda or hipblas) and a GPU. |
 
 ## [asr-sidecar]
 

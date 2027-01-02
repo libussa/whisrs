@@ -546,10 +546,11 @@ impl Setup {
                     f("asr-sidecar.model"),
                     f("asr-sidecar.api_key"),
                 ],
-                "local-tinyasr" => vec![
-                    f("local-tinyasr.languages"),
-                    f("local-tinyasr.auto_detect"),
-                    f("local-tinyasr.second_pass"),
+                "local-transcribe" if self.editor.form.config().uses_tinyasr() => vec![
+                    f("local-transcribe.model"),
+                    f("local-transcribe.tinyasr.languages"),
+                    f("local-transcribe.tinyasr.auto_detect"),
+                    f("local-transcribe.tinyasr.second_pass"),
                 ],
                 "local-transcribe" => {
                     vec![f("local-transcribe.model"), f("local-transcribe.device")]
@@ -1099,7 +1100,8 @@ impl Setup {
             if self.step == Step::Mic && now != device {
                 reply.mic = Some(Some(now));
             }
-            if matches!(self.step, Step::Recording | Step::Command | Step::ReadAloud)
+            if (self.transcribe_step()
+                || matches!(self.step, Step::Recording | Step::Command | Step::ReadAloud))
                 && self.editor.mode() == Mode::Browse
             {
                 let rows = self.rows();
@@ -1112,7 +1114,7 @@ impl Setup {
     // Advance only after every required helper and shared language pack is installed.
     fn tinyasr_download(&mut self) -> Reply {
         let config = self.editor.form.config();
-        let settings = config.local_tinyasr.clone().unwrap_or_default();
+        let settings = config.tinyasr_settings();
         let files = match settings.required() {
             Ok(files) => files,
             Err(reason) => return Reply::say(Tone::Warn, reason),
@@ -1173,7 +1175,11 @@ impl Setup {
                     _ => self.download_model(name, true),
                 }
             }
-            Step::Language if self.backend() == "local-tinyasr" => self.tinyasr_download(),
+            Step::Language
+                if self.transcribe_language_step() && self.editor.form.config().uses_tinyasr() =>
+            {
+                self.tinyasr_download()
+            }
             Step::Language => match self.language_refused() {
                 Some(why) => Reply::say(Tone::Warn, why),
                 None if self.transcribe_language_step() => self.settle_transcribe_model(),
@@ -1255,7 +1261,9 @@ impl Setup {
                 self.set_model();
                 reply.effects.push(Effect::List(ListKind::Models));
             }
-            Step::Key if self.backend() == "local-tinyasr" => {
+            Step::Language
+                if self.transcribe_language_step() && self.editor.form.config().uses_tinyasr() =>
+            {
                 if self.editor.form.value("general.language").is_none() {
                     let _ = self
                         .editor
@@ -2538,7 +2546,7 @@ impl Setup {
                      half a second of silence."
                         .to_string(),
                 ),
-                "local-tinyasr" => (
+                "local-transcribe" if self.editor.form.config().uses_tinyasr() => (
                     "Offline TinyASR".into(),
                     "Select languages with space. The first is the fallback. Choose auto on the \
                      next step for detection. Enter there downloads and verifies missing packs."
@@ -2546,8 +2554,8 @@ impl Setup {
                 ),
                 "local-transcribe" => (
                     "Offline model".to_string(),
-                    "Parakeet or Cohere Transcribe runs on this machine, offline. Space on model \
-                     lists them with their languages and sizes (or takes the path of a .gguf \
+                    "Choose TinyASR for live CPU drafts or a GGUF model for phrase by phrase dictation. Space on model \
+                     lists the models (or takes the path of a .gguf \
                      file of your own); unset, the language you pick next chooses it. device \
                      picks the CPU or the GPU."
                         .to_string(),
@@ -2677,17 +2685,13 @@ impl Setup {
                 };
                 rows.push(("model".to_string(), have));
             }
-            "local-tinyasr" => rows.push((
-                "languages".into(),
-                Shown::plain(
-                    config
-                        .local_tinyasr
-                        .clone()
-                        .unwrap_or_default()
-                        .languages
-                        .join(", "),
-                ),
-            )),
+            "local-transcribe" if config.uses_tinyasr() => {
+                rows.push(("model".into(), Shown::plain("tinyasr")));
+                rows.push((
+                    "languages".into(),
+                    Shown::plain(config.tinyasr_settings().languages.join(", ")),
+                ));
+            }
             "local-transcribe" => {
                 let model = self
                     .editor
@@ -3463,7 +3467,9 @@ impl Setup {
                 "t sends the sidecar half a second of silence"
             }
             (_, "local-whisper" | "local") => "t checks the model file",
-            (_, "local-tinyasr") => "t checks TinyASR model files",
+            (_, "local-transcribe") if self.editor.form.config().uses_tinyasr() => {
+                "t checks TinyASR model files"
+            }
             (_, "local-transcribe") => "t checks the model file and whisrs-engine",
             (_, "openai-compatible-realtime") => "t says what can be tested",
             _ => "t tests the key, sending no audio",

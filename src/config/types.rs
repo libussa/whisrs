@@ -27,8 +27,6 @@ use crate::WhisrsError;
 /// Top-level configuration deserialized from `config.toml`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
-    #[serde(default, rename = "local-tinyasr")]
-    pub local_tinyasr: Option<crate::config::tinyasr::LocalTinyAsrConfig>,
     #[serde(default)]
     pub general: GeneralConfig,
     #[serde(default)]
@@ -1289,11 +1287,10 @@ pub struct LocalParakeetConfig {
     pub model_path: String,
 }
 
-/// `[local-transcribe]`: the transcribe-cpp model the `whisrs-engine`
-/// worker runs, and where.
+/// `[local-transcribe]`: native TinyASR or a GGUF model run by `whisrs-engine`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LocalTranscribeConfig {
-    /// A catalog id ([`catalog::TRANSCRIBE_MODELS`]), whose file `whisrs
+    /// `tinyasr`, a catalog id ([`catalog::TRANSCRIBE_MODELS`]), whose file `whisrs
     /// setup` downloads into the models folder, or the path of any `.gguf`
     /// transcribe-cpp loads (not checksummed). Unset or blank:
     /// [`default_transcribe_model`] for `[general] language`.
@@ -1301,9 +1298,11 @@ pub struct LocalTranscribeConfig {
     /// [`catalog::TRANSCRIBE_MODELS`]: crate::config::catalog::TRANSCRIBE_MODELS
     #[serde(default)]
     pub model: Option<String>,
-    /// Where the model runs.
+    /// Where GGUF models run. TinyASR always uses the CPU.
     #[serde(default)]
     pub device: TranscribeDevice,
+    #[serde(default)]
+    pub tinyasr: Option<crate::config::tinyasr::LocalTinyAsrConfig>,
 }
 
 /// `[local-transcribe] device`.
@@ -2331,11 +2330,6 @@ const BACKEND_NAMES: &[BackendName] = &[
         takes_upload_format: false,
     },
     BackendName {
-        name: "local-tinyasr",
-        kind: BackendNameKind::Primary,
-        takes_upload_format: false,
-    },
-    BackendName {
         name: "local-transcribe",
         kind: BackendNameKind::Primary,
         takes_upload_format: false,
@@ -2383,11 +2377,9 @@ const RECORDING_BATCH_BACKENDS: &str =
 
 /// Backends that only stream live audio and cannot transcribe a recording.
 #[cfg(feature = "recording")]
-fn is_realtime_backend(backend: &str) -> bool {
-    matches!(
-        backend,
-        "openai-realtime" | "openai-compatible-realtime" | "local-tinyasr"
-    )
+fn is_realtime_backend(config: &Config, backend: &str) -> bool {
+    matches!(backend, "openai-realtime" | "openai-compatible-realtime")
+        || (backend == "local-transcribe" && config.uses_tinyasr())
 }
 
 /// Whether this build links a GPU backend, which `[local-transcribe] device
@@ -2609,8 +2601,8 @@ impl Config {
                     });
                 }
             }
-            "local-tinyasr" => {
-                let settings = self.local_tinyasr.clone().unwrap_or_default();
+            "local-transcribe" if self.uses_tinyasr() => {
+                let settings = self.tinyasr_settings();
                 let files = settings.required().map_err(WhisrsError::Config)?;
                 if self.general.language != "auto" {
                     settings
@@ -3224,7 +3216,7 @@ impl Config {
                          of: {RECORDING_BATCH_BACKENDS}."
                     )));
                 }
-                if is_realtime_backend(backend) {
+                if is_realtime_backend(self, backend) {
                     return Err(WhisrsError::Config(format!(
                         "[recording] backend = \"{backend}\" cannot transcribe recordings: \
                          realtime backends only stream live audio, and a recording is \
@@ -3239,7 +3231,7 @@ impl Config {
             }
             None => {
                 let backend = self.general.backend.as_str();
-                if is_realtime_backend(backend) {
+                if is_realtime_backend(self, backend) {
                     warnings.push(ConfigWarning {
                         message: format!(
                             "The recording feature uses [general] backend = \"{backend}\", \
@@ -3443,17 +3435,6 @@ impl Config {
                 (!std::path::Path::new(&model_path).exists())
                     .then_some("a whisper model file (run 'whisrs setup' to download one)")
             }
-            "local-tinyasr" => self
-                .local_tinyasr
-                .clone()
-                .unwrap_or_default()
-                .required()
-                .is_ok_and(|files| {
-                    files
-                        .iter()
-                        .any(|f| !f.installed(&crate::config::setup::default_model_dir()))
-                })
-                .then_some("TinyASR models (run 'whisrs setup' to download them)"),
             "local-transcribe" => {
                 let section = self.local_transcribe.clone().unwrap_or_default();
                 if let Some(why) = section.model_refusal() {
@@ -3526,7 +3507,23 @@ impl Config {
             .unwrap_or_else(|| "gpt-realtime-whisper".to_string())
     }
 
-    /// The model file `local-transcribe` loads: [`LocalTranscribeConfig::model_file`]
+    /// Whether local-transcribe uses the native TinyASR engine.
+    pub fn uses_tinyasr(&self) -> bool {
+        self.local_transcribe
+            .as_ref()
+            .and_then(|s| s.model.as_deref())
+            .map(str::trim)
+            == Some("tinyasr")
+    }
+
+    pub fn tinyasr_settings(&self) -> crate::config::tinyasr::LocalTinyAsrConfig {
+        self.local_transcribe
+            .as_ref()
+            .and_then(|s| s.tinyasr.clone())
+            .unwrap_or_default()
+    }
+
+    /// The GGUF file `local-transcribe` loads: [`LocalTranscribeConfig::model_file`]
     /// for `[general] language`, an absent section at its defaults.
     pub fn local_transcribe_model(&self) -> Option<TranscribeModelFile> {
         self.local_transcribe
@@ -3603,8 +3600,7 @@ impl Config {
             "deepgram-streaming"
             | "openai-realtime"
             | "openai-compatible-realtime"
-            | "local-transcribe"
-            | "local-tinyasr" => true,
+            | "local-transcribe" => true,
             "local-whisper" | "local" => !self
                 .local_whisper
                 .as_ref()
@@ -4282,8 +4278,6 @@ impl Config {
         // local-transcribe runs with no section: the model follows the
         // language, and the writer leaves out a section of defaults.
         let has_local = self.local_whisper.is_some()
-            || self.local_tinyasr.is_some()
-            || self.general.backend == "local-tinyasr"
             || self.local_transcribe.is_some()
             || self.general.backend == "local-transcribe"
             || self.local_vosk.is_some()
@@ -5385,6 +5379,7 @@ mod tests {
             config.local_transcribe = Some(LocalTranscribeConfig {
                 model: model.map(str::to_string),
                 device,
+                tinyasr: None,
             });
             let row = format!("model {model:?}, device {device:?}, language {language}");
             let warnings = match expect {
@@ -5501,7 +5496,6 @@ mod tests {
             local_whisper: None,
             local_vosk: None,
             local_parakeet: None,
-            local_tinyasr: None,
             local_transcribe: None,
             asr_sidecar: None,
             openai_compatible_realtime: Some(OpenAiCompatibleRealtimeConfig {
@@ -7917,7 +7911,7 @@ mod tests {
                 ),
             },
             SendsPromptCase {
-                name: "local-tinyasr",
+                name: "local-transcribe",
                 model: "tinyasr",
                 backend: Box::new(crate::transcription::tinyasr::Backend::new(
                     Default::default(),

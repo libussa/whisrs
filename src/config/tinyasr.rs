@@ -99,8 +99,9 @@ impl LocalTinyAsrConfig {
                 fallback = Some(lang.to_owned())
             }
         }
-        fallback
-            .ok_or_else(|| format!("language {code} is not enabled in [local-tinyasr] languages"))
+        fallback.ok_or_else(|| {
+            format!("language {code} is not enabled in [local-transcribe.tinyasr] languages")
+        })
     }
 }
 pub static LID: Pack = Pack {
