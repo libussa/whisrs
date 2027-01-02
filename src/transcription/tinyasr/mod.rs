@@ -342,5 +342,22 @@ mod tests {
             "Hello world"
         );
         assert_eq!(draft.update(vec![partial("there")]), "Hello there");
+        // TinyPar replaces all live text at finish, joining both sides of a break.
+        let formatted = vec![
+            word("Hello."),
+            Word {
+                join: true,
+                ..word("\n\n")
+            },
+            Word {
+                join: true,
+                ..word("Next")
+            },
+            word("paragraph."),
+        ];
+        assert_eq!(
+            draft.update(vec![Event::Replace(formatted)]),
+            "Hello.\n\nNext paragraph."
+        );
     }
 }

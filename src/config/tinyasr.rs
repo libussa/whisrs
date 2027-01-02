@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 mod catalog;
 use catalog::REVISION;
-pub use catalog::{LID, PACKS, VAD};
+pub use catalog::{LID, PACKS, PAR, VAD};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pack {
@@ -86,7 +86,7 @@ impl LocalTinyAsrConfig {
         if self.languages.is_empty() {
             return Err("select at least one TinyASR language".into());
         }
-        let mut files = vec![&VAD];
+        let mut files = vec![&VAD, &PAR];
         if self.auto_detect && self.languages.len() > 1 {
             files.push(&LID)
         }
@@ -160,12 +160,18 @@ mod tests {
         };
         assert_eq!(
             files(&settings),
-            [VAD.file, LID.file, "fr-de.tzf.gz", "en-es-it-pt.tzf.gz"]
+            [
+                VAD.file,
+                PAR.file,
+                LID.file,
+                "fr-de.tzf.gz",
+                "en-es-it-pt.tzf.gz"
+            ]
         );
         settings.auto_detect = false;
         assert_eq!(
             files(&settings),
-            [VAD.file, "fr-de.tzf.gz", "en-es-it-pt.tzf.gz"]
+            [VAD.file, PAR.file, "fr-de.tzf.gz", "en-es-it-pt.tzf.gz"]
         );
         assert_eq!(settings.language("de-DE").unwrap(), "de");
         assert!(settings.language("en").is_err());
@@ -189,14 +195,20 @@ mod tests {
             let tag = crate::validate_language_override(alias).unwrap();
             assert_eq!(all.language(&tag).unwrap(), expected);
         }
-        for pack in PACKS.iter().chain([&VAD, &LID]) {
+        for pack in PACKS.iter().chain([&VAD, &LID, &PAR]) {
             assert_eq!(pack.sha256.len(), 64);
             assert!(pack.sha256.bytes().all(|c| c.is_ascii_hexdigit()));
             assert!(pack.url().contains(REVISION));
         }
         assert_eq!(resolve("ZH_hant").unwrap().0, "zh-Hant");
         assert_eq!(resolve("zh").unwrap().0, "zh-Hans");
-        for langs in [vec![], vec!["fr", "FR"], vec!["tinylid"], vec!["xx"]] {
+        for langs in [
+            vec![],
+            vec!["fr", "FR"],
+            vec!["tinylid"],
+            vec!["tinypar"],
+            vec!["xx"],
+        ] {
             let cfg = LocalTinyAsrConfig {
                 languages: langs.into_iter().map(String::from).collect(),
                 ..Default::default()

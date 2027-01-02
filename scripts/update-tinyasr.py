@@ -26,8 +26,6 @@ def generate(revision, metadata, manifest):
     seen = set()
     for entry in manifest:
         languages = entry["languages"]
-        if languages == ["tinypar"]:
-            continue  # Paragraph segmentation is unused.
         # models.json links to main. Look up only the basename in the pinned tree.
         name = entry["model"].split("/")[-1]
         if not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.gz", name):
@@ -55,7 +53,7 @@ def generate(revision, metadata, manifest):
             sha256: "{sha}",
             size: {size},
         }}'''
-        if languages in (["tinylid"], ["silero-vad"]):
+        if languages in (["tinylid"], ["silero-vad"], ["tinypar"]):
             helpers[languages[0]] = pack
         elif name.endswith(".tzf.gz"):
             packs.append(pack)
@@ -71,6 +69,7 @@ pub(super) const REVISION: &str = "{revision}";
 
 pub static LID: Pack = {helpers["tinylid"]};
 pub static VAD: Pack = {helpers["silero-vad"]};
+pub static PAR: Pack = {helpers["tinypar"]};
 pub static PACKS: &[Pack] = &[{",".join(packs)},];
 '''
     return subprocess.run(

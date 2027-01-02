@@ -43,6 +43,9 @@ The default second pass decodes the whole block again before inserting it.
 Set `second_pass = false` to finalize the live session instead. Both modes
 automatically stop recording at five minutes and deliver the transcript,
 even with silence detection off. Start a new dictation to continue.
+TinyPar adds line and paragraph breaks to longer dictations at finalization
+in either mode. Short dictations stay on one line. Run setup again to install
+TinyPar if you already have the language packs.
 Streaming skips LLM cleanup.
 Use a separate recording backend for meeting tracks.
 

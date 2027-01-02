@@ -15,6 +15,12 @@ pub static VAD: Pack = Pack {
     sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
     size: 1936861,
 };
+pub static PAR: Pack = Pack {
+    languages: &["tinypar"],
+    file: "tinypar.tpar.gz",
+    sha256: "cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50",
+    size: 714826,
+};
 pub static PACKS: &[Pack] = &[
     Pack {
         languages: &["en", "ru", "uk"],

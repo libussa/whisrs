@@ -1,6 +1,6 @@
 //! Per-backend model cache. Shared packs load once even when several
 //! configured languages use them. A failed load is retried next session.
-use crate::config::tinyasr::{resolve, LocalTinyAsrConfig, Pack, LID, VAD};
+use crate::config::tinyasr::{resolve, LocalTinyAsrConfig, Pack, LID, PAR, VAD};
 use anyhow::{Context, Result};
 use flate2::read::GzDecoder;
 use std::{
@@ -16,6 +16,7 @@ pub(super) struct EngineSet {
     pub settings: LocalTinyAsrConfig,
     pub detector: Option<lid::Model>,
     vad: Vec<u8>,
+    para: Vec<u8>,
     dir: PathBuf,
     packs: HashMap<&'static str, OnceCell<Models>>,
 }
@@ -52,6 +53,7 @@ impl EngineSet {
             settings,
             detector,
             vad,
+            para: read(&dir, &PAR)?,
             dir,
             packs,
         })
@@ -68,6 +70,9 @@ impl EngineSet {
                 vad: &self.vad,
             })
             .map_err(anyhow::Error::msg)?;
+            model
+                .set_para(Some(&self.para))
+                .map_err(anyhow::Error::msg)?;
             model.set_threads(4);
             let _ = cell.set(model);
         }
