@@ -31,6 +31,7 @@ include = [
     "/docs/agents.md",
     "/docs/config-reference.md",
     "/docs/configuration.md",
+    "/docs/tinyasr.md",
     "/docs/recording.md",
     "/Cargo.toml",
     "/Cargo.lock",
@@ -106,6 +107,8 @@ filler-remove = { path = "crates/filler-remove", version = "0.1.2" }
 prompt-echo = { path = "crates/prompt-echo", version = "0.1" }
 xkb-type = { path = "crates/xkb-type", version = "0.3.0", features = ["arboard", "wayland-vk", "xtest"] }
 async-trait = "0.1"
+tinyasr = "=0.2.0"
+flate2 = "1"
 base64 = "0.22"
 # Shares one upload buffer between the retries of a diarization sidecar
 # request (feature `recording`). Already in the build through reqwest and hyper.
