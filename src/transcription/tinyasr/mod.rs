@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex};
 use tinyasr::{Event, Session, Transcription, Word};
 use tokio::sync::mpsc;
 
-const RATE: usize = 16000;
+const RATE: usize = crate::audio::capture::SAMPLE_RATE as usize;
+const MAX_SAMPLES: usize = RATE * 60 * 5;
+
 pub struct Backend {
     settings: LocalTinyAsrConfig,
     cache: Arc<Mutex<Option<State>>>,
@@ -82,8 +84,14 @@ impl DraftStream for Backend {
 #[async_trait]
 impl TranscriptionBackend for Backend {
     async fn transcribe(&self, audio: &[u8], config: &TranscriptionConfig) -> Result<String> {
+        // A recovery file is deleted on success. Never silently truncate it.
+        let samples = super::decode_wav_samples(audio)?;
+        anyhow::ensure!(
+            samples.len() <= MAX_SAMPLES,
+            "TinyASR audio exceeds five minutes"
+        );
         let (tx, rx) = mpsc::channel(1);
-        tx.send(super::decode_wav_samples(audio)?).await?;
+        tx.send(samples).await?;
         drop(tx);
         self.run(rx, None, config).await
     }
@@ -101,6 +109,9 @@ impl TranscriptionBackend for Backend {
     }
     fn supports_streaming(&self) -> bool {
         true
+    }
+    fn max_dictation_samples(&self) -> Option<usize> {
+        Some(MAX_SAMPLES)
     }
     fn draft_stream(&self) -> Option<&dyn DraftStream> {
         Some(self)
@@ -190,12 +201,13 @@ fn dictate(
         models.settings.language(mode).map_err(anyhow::Error::msg)?
     };
     let mut detecting = automatic && models.detector.is_some();
-    let candidates: Vec<_> = models
+    let candidates = models
         .settings
         .languages
         .iter()
-        .map(String::as_str)
-        .collect();
+        .map(|code| crate::config::tinyasr::resolve(code).map(|(lang, _)| lang))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(anyhow::Error::msg)?;
     let mut detection = Detection::default();
     let mut check_at = 2 * RATE;
     let session = |code: &str| -> Result<Session<'_>> {
@@ -211,15 +223,23 @@ fn dictate(
     let mut draft = Draft::default();
     let mut previous = String::new();
     loop {
-        let chunk = rx.blocking_recv();
+        // Also bound callers outside the daemon. Reaching the cap is EOF,
+        // including when it lands in the middle of the last chunk.
+        let remaining = MAX_SAMPLES - audio.len();
+        let chunk = if remaining == 0 {
+            None
+        } else {
+            rx.blocking_recv()
+        };
         let stopping = chunk.is_none();
         let mut start = audio.len();
         if let Some(samples) = chunk {
-            anyhow::ensure!(
-                audio.len() + samples.len() <= RATE * 300,
-                "TinyASR dictation exceeds five minutes"
+            audio.extend(
+                samples
+                    .into_iter()
+                    .take(remaining)
+                    .map(|sample| sample as f32 / 32768.),
             );
-            audio.extend(samples.into_iter().map(|sample| sample as f32 / 32768.));
         }
         if stopping && audio.is_empty() {
             return Ok(String::new());

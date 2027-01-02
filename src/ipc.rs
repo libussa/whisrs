@@ -368,6 +368,7 @@ pub fn socket_path() -> PathBuf {
 /// Accepts, case-insensitively:
 /// - `auto` — let the backend detect the language
 /// - `multi` — Deepgram's multilingual mode (what `auto` maps to there)
+/// - TinyASR's `no-Bokmål` and `ar-Levantine` spelling variants
 /// - BCP-47-style tags whose primary subtag is a 2–3 letter ISO 639 code,
 ///   with optional region/script subtags: `en`, `en-US`, `pt-BR`, `zh-Hans`
 ///
@@ -403,6 +404,10 @@ pub fn validate_language_override(lang: &str) -> Result<String, String> {
     let mut normalized = primary.to_ascii_lowercase();
     for subtag in subtags {
         if !(2..=8).contains(&subtag.len()) || !subtag.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            // Only admit exact model codes outside the ordinary tag grammar.
+            if let Ok((code, _)) = crate::config::tinyasr::resolve(trimmed) {
+                return Ok(code.into());
+            }
             return Err(invalid());
         }
         normalized.push('-');
@@ -635,6 +640,10 @@ mod tests {
             ("multi", Some("multi")),
             ("yue", Some("yue")),
             ("zh-Hans", Some("zh-Hans")),
+            ("NO_BOKMÅL", Some("no-Bokmål")),
+            ("ar-levantine", Some("ar-Levantine")),
+            ("ar-123456789", None),
+            ("no-Bokmål-extra", None),
             ("", None),
             ("english", None),
             ("123", None),

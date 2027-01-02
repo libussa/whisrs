@@ -234,6 +234,11 @@ pub struct Downloading {
 }
 
 impl Downloading {
+    fn partial(&self, models: &Path) -> (u64, PathBuf) {
+        let dir = self.source.directory(models);
+        (self.id, model::part_path(&dir, &self.source, self.id))
+    }
+
     /// The model, as the screen names it: whisper's name, a catalog id.
     pub fn name(&self) -> &str {
         match &self.source {
@@ -384,6 +389,8 @@ pub struct Setup {
     /// picked: another language then sets its own. Cleared once the model
     /// row is answered on its step, even with that same model.
     transcribe_default: Option<&'static str>,
+    /// Once the user edits the language, going back must preserve that choice.
+    language_chosen: bool,
     /// The whisper model picker.
     picker: Option<Picker>,
     pub checks: Option<Box<Checks>>,
@@ -427,6 +434,7 @@ impl Setup {
             download: None,
             model,
             transcribe_default: None,
+            language_chosen: false,
             picker: None,
             checks: None,
             fixed: false,
@@ -1077,6 +1085,9 @@ impl Setup {
         let on_openrouter = self.mode_on_openrouter();
         let outcome = self.editor.key(action);
         let changed = outcome.flash.is_some();
+        if self.step == Step::Language && changed {
+            self.language_chosen = true;
+        }
         if answering_model && action == Action::Enter && self.editor.mode() == Mode::Browse {
             self.transcribe_default = None;
         }
@@ -1255,13 +1266,15 @@ impl Setup {
                 self.set_model();
                 reply.effects.push(Effect::List(ListKind::Models));
             }
-            Step::Key if self.backend() == "local-tinyasr" => {
-                if self.editor.form.value("general.language").is_none() {
-                    let _ = self
-                        .editor
-                        .form
-                        .set("general.language", Some(Value::from("auto")));
-                }
+            Step::Language if !self.language_chosen && self.backend() == "local-tinyasr" => {
+                let _ = self
+                    .editor
+                    .form
+                    .set("general.language", Some(Value::from("auto")));
+            }
+            Step::Backend if !self.language_chosen => {
+                // Backing out of TinyASR must not change another backend's default.
+                let _ = self.editor.form.reset("general.language");
             }
             Step::Key if self.transcribe_step() => {
                 reply.effects.push(Effect::List(ListKind::Models));
@@ -2034,7 +2047,7 @@ impl Setup {
         let Some(download) = self.download.take() else {
             return Reply::default();
         };
-        let part = model::part_path(&self.models, &download.source, download.id);
+        let partial = download.partial(&self.models);
         let name = download.source.file();
         if let Some(before) = download.before {
             self.put_back_model(before);
@@ -2045,7 +2058,7 @@ impl Setup {
                 Tone::Muted,
                 format!("cancelled {name}: nothing is left behind"),
             )),
-            orphan: Some((download.id, part)),
+            orphan: Some(partial),
             ..Reply::default()
         }
     }
@@ -2130,12 +2143,7 @@ impl Setup {
     /// The running download's id and `.part`: what to remove if the TUI
     /// goes before the worker does.
     pub fn partial(&self) -> Option<(u64, PathBuf)> {
-        self.download.as_ref().map(|d| {
-            (
-                d.id,
-                model::part_path(&d.source.directory(&self.models), &d.source, d.id),
-            )
-        })
+        self.download.as_ref().map(|d| d.partial(&self.models))
     }
 
     /// The answers were written; `again` is the file as it reads now, to

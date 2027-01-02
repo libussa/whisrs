@@ -31,6 +31,8 @@ The default list is English and French. Run setup again when you add a language
 that needs another pack. French and German share a pack. Use one language per
 dictation. To force a particular enabled language for one block, use
 `whisrs toggle -l fr`. A fixed `[general] language` takes precedence over detection.
+The shortcuts `-l no-Bokmal` and `-l ar-Levant` also select `no-Bokmål` and
+`ar-Levantine`, respectively.
 
 The first language is the initial fallback. With detection enabled, TinyLID checks
 the first 30 seconds for an enabled language. A confident detection becomes the
@@ -41,7 +43,9 @@ list or use the shortcut override if that happens. With detection off and
 
 The default second pass decodes the whole block again before inserting it.
 Set `second_pass = false` to finalize the live session instead. Both modes
-buffer up to five minutes of audio in memory. Streaming skips LLM cleanup.
+automatically stop recording at five minutes and deliver the transcript,
+even with silence detection off. Start a new dictation to continue.
+Streaming skips LLM cleanup.
 Use a separate recording backend for meeting tracks.
 
 ## Model files

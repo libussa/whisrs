@@ -586,6 +586,12 @@ pub trait TranscriptionBackend: Send + Sync {
         false
     }
 
+    /// Stop microphone capture after this many samples and finalize normally.
+    /// Most backends can keep receiving audio until the user stops.
+    fn max_dictation_samples(&self) -> Option<usize> {
+        None
+    }
+
     /// Available only for providers that expose replaceable interim results.
     fn draft_stream(&self) -> Option<&dyn DraftStream> {
         None

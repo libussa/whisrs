@@ -353,13 +353,14 @@ fn check_url(input: &str) -> Result<String, String> {
 
 /// A language as `-l` takes it, stored normalized, and one whisrs knows:
 /// `auto`, `multi` (Deepgram), or a tag whose primary subtag is in the
-/// language table (`en-US`, `zh-Hans`). `-l` itself stays structural
+/// language table (`en-US`, `zh-Hans`) or TinyASR catalog. `-l` itself stays structural
 /// (`validate_language_override`): backends accept different sets.
 fn check_language(input: &str) -> Result<String, String> {
     let tag = whisrs::validate_language_override(input)?;
     let primary = tag.split('-').next().unwrap_or_default();
     if matches!(tag.as_str(), "auto" | "multi")
         || catalog::find(catalog::LANGUAGES, primary).is_some()
+        || whisrs::config::tinyasr::resolve(&tag).is_ok()
     {
         return Ok(tag);
     }

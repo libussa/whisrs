@@ -45,7 +45,12 @@ impl Default for LocalTinyAsrConfig {
 }
 
 pub fn key(code: &str) -> String {
-    code.trim().to_ascii_lowercase().replace('_', "-")
+    let code = code.trim().to_lowercase().replace('_', "-");
+    match code.as_str() {
+        "no-bokmal" => "no-bokmål".into(),
+        "ar-levant" => "ar-levantine".into(),
+        _ => code,
+    }
 }
 
 pub fn resolve(code: &str) -> Result<(&'static str, &'static Pack), String> {
@@ -385,6 +390,22 @@ mod tests {
 
     #[test]
     fn validates_catalog_and_settings() {
+        let all = LocalTinyAsrConfig {
+            languages: PACKS
+                .iter()
+                .flat_map(|p| p.languages)
+                .map(|&s| s.into())
+                .collect(),
+            ..Default::default()
+        };
+        for lang in &all.languages {
+            let tag = crate::validate_language_override(lang).unwrap();
+            assert_eq!(all.language(&tag).unwrap(), *lang);
+        }
+        for (alias, expected) in [("no-Bokmal", "no-Bokmål"), ("ar-Levant", "ar-Levantine")] {
+            let tag = crate::validate_language_override(alias).unwrap();
+            assert_eq!(all.language(&tag).unwrap(), expected);
+        }
         for pack in PACKS.iter().chain([&VAD, &LID]) {
             assert_eq!(pack.sha256.len(), 64);
             assert!(pack.sha256.bytes().all(|c| c.is_ascii_hexdigit()));

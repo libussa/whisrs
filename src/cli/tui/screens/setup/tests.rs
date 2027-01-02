@@ -2774,6 +2774,20 @@ fn tinyasr_setup_downloads_missing_packs_in_order() {
     );
     press(&mut fixture.app, "\n");
     assert_eq!(setup(&fixture).step, Step::Language);
+    assert_eq!(
+        setup(&fixture).editor.form.config().general.language,
+        "auto"
+    );
+    // Cancelling and quitting before the worker finishes must clean up
+    // the same file that an in-progress download owns.
+    press(&mut fixture.app, "\n");
+    let partial = setup(&fixture).partial().unwrap();
+    assert_eq!(
+        partial.1.parent().unwrap(),
+        setup(&fixture).models.join("tinyasr")
+    );
+    press(&mut fixture.app, "\x1b");
+    assert_eq!(fixture.app.orphans, [partial]);
     let models = setup(&fixture).models.join("tinyasr");
     std::fs::create_dir_all(&models).unwrap();
     let mut effects = press(&mut fixture.app, "\n");
@@ -2797,4 +2811,23 @@ fn tinyasr_setup_downloads_missing_packs_in_order() {
             .collect();
     }
     assert_eq!(setup(&fixture).step, Step::Mic);
+}
+
+#[test]
+fn tinyasr_setup_only_defaults_an_unanswered_language() {
+    let mut fixture = setup_on(None, &[]);
+    answer(&mut fixture, "general.backend", "local-tinyasr");
+    press(&mut fixture.app, "\n\n");
+    key(&mut fixture.app, KeyCode::Backspace);
+    key(&mut fixture.app, KeyCode::Backspace);
+    assert_eq!(setup(&fixture).step, Step::Backend);
+    assert_eq!(setup(&fixture).editor.form.config().general.language, "en");
+    press(&mut fixture.app, "\n\n ");
+    type_text(&mut fixture.app, "English");
+    press(&mut fixture.app, "\n");
+    assert_eq!(setup(&fixture).editor.form.config().general.language, "en");
+    key(&mut fixture.app, KeyCode::Backspace);
+    press(&mut fixture.app, "\n");
+    assert_eq!(setup(&fixture).step, Step::Language);
+    assert_eq!(setup(&fixture).editor.form.config().general.language, "en");
 }
