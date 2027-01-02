@@ -21,7 +21,7 @@ pub(super) struct EngineSet {
 }
 
 fn read(dir: &Path, pack: &Pack) -> Result<Vec<u8>> {
-    let path = dir.join(pack.file);
+    let path = pack.path(dir);
     let mut data = Vec::new();
     GzDecoder::new(
         File::open(&path)

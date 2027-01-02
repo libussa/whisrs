@@ -45,10 +45,7 @@ impl Backend {
                 .lock()
                 .map_err(|_| anyhow::anyhow!("TinyASR worker failed"))?;
             if guard.is_none() {
-                let models = EngineSet::load(
-                    crate::config::setup::default_model_dir().join("tinyasr"),
-                    settings,
-                )?;
+                let models = EngineSet::load(crate::config::setup::default_model_dir(), settings)?;
                 let last = models
                     .settings
                     .language(&models.settings.languages[0])

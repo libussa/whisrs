@@ -39,8 +39,8 @@ pub enum Source {
 
 impl Source {
     pub fn directory(&self, models: &Path) -> PathBuf {
-        if matches!(self, Self::TinyAsr(_)) {
-            models.join("tinyasr")
+        if let Self::TinyAsr(pack) = self {
+            pack.directory(models)
         } else {
             models.to_owned()
         }

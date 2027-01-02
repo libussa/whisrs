@@ -51,15 +51,16 @@ Use a separate recording backend for meeting tracks.
 ## Model files
 
 Setup downloads pinned files from Hugging Face into
-`$XDG_DATA_HOME/whisrs/models/tinyasr/` (usually
-`~/.local/share/whisrs/models/tinyasr/`). Each download is checked against
-its SHA-256 before installation. Setup skips files of the expected size.
-To replace a damaged file, move it out of that directory and rerun setup.
+`$XDG_DATA_HOME/whisrs/models/tinyasr/<sha256>/<filename>`. The data directory
+defaults to `~/.local/share`. Setup checks the SHA-256 of each compressed file
+before installation. After a model update, rerun `whisrs setup` to download
+changed packs. Unchanged packs are reused. Files directly under `tinyasr/`
+are ignored. To replace a damaged file, move it out of its hash directory
+and rerun setup.
 
 Each language pack is loaded on first use and cached for the lifetime of the
 backend. Setup only needs TinyLID when multiple languages and detection are
 enabled. No network access is needed for dictation.
 
-Source builds fetch the pinned TinyASR Git dependency, whose upstream repository
-also contains the full model collection. Allow about 3 GB for Cargo's Git cache
-and checkout. The installed binaries use the packs in the data directory.
+Source builds fetch the pinned TinyASR engine from crates.io. Only setup
+downloads model files.

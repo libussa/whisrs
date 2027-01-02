@@ -2784,19 +2784,19 @@ fn tinyasr_setup_downloads_missing_packs_in_order() {
     let partial = setup(&fixture).partial().unwrap();
     assert_eq!(
         partial.1.parent().unwrap(),
-        setup(&fixture).models.join("tinyasr")
+        whisrs::config::tinyasr::VAD.directory(&setup(&fixture).models)
     );
     press(&mut fixture.app, "\x1b");
     assert_eq!(fixture.app.orphans, [partial]);
-    let models = setup(&fixture).models.join("tinyasr");
-    std::fs::create_dir_all(&models).unwrap();
+    let models = setup(&fixture).models.clone();
     let mut effects = press(&mut fixture.app, "\n");
     for pack in whisrs::config::tinyasr::LocalTinyAsrConfig::default()
         .required()
         .unwrap()
     {
         let id = started(effects, pack.file);
-        let path = models.join(pack.file);
+        std::fs::create_dir_all(pack.directory(&models)).unwrap();
+        let path = pack.path(&models);
         std::fs::File::create(&path)
             .unwrap()
             .set_len(pack.size)
