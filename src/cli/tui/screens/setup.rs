@@ -237,10 +237,16 @@ pub struct Downloading {
 }
 
 impl Downloading {
+    fn partial(&self, models: &Path) -> (u64, PathBuf) {
+        let dir = self.source.directory(models);
+        (self.id, model::part_path(&dir, &self.source, self.id))
+    }
+
     /// The model, as the screen names it: whisper's name, a catalog id.
     pub fn name(&self) -> &str {
         match &self.source {
             ModelSource::Whisper(name) => name,
+            ModelSource::TinyAsr(pack) => pack.file,
             ModelSource::Transcribe(model) => model.id,
         }
     }
@@ -386,6 +392,8 @@ pub struct Setup {
     /// picked: another language then sets its own. Cleared once the model
     /// row is answered on its step, even with that same model.
     transcribe_default: Option<&'static str>,
+    /// Once the user edits the language, going back must preserve that choice.
+    language_chosen: bool,
     /// The whisper model picker.
     picker: Option<Picker>,
     pub checks: Option<Box<Checks>>,
@@ -428,6 +436,7 @@ impl Setup {
             download: None,
             model,
             transcribe_default: None,
+            language_chosen: false,
             picker: None,
             checks: None,
             fixed: false,
@@ -545,6 +554,11 @@ impl Setup {
                     f("asr-sidecar.url"),
                     f("asr-sidecar.model"),
                     f("asr-sidecar.api_key"),
+                ],
+                "local-tinyasr" => vec![
+                    f("local-tinyasr.languages"),
+                    f("local-tinyasr.auto_detect"),
+                    f("local-tinyasr.second_pass"),
                 ],
                 "local-transcribe" => {
                     vec![f("local-transcribe.model"), f("local-transcribe.device")]
@@ -1072,6 +1086,9 @@ impl Setup {
         let on_openrouter = self.mode_on_openrouter();
         let outcome = self.editor.key(action);
         let changed = outcome.flash.is_some();
+        if self.step == Step::Language && changed {
+            self.language_chosen = true;
+        }
         if answering_model && action == Action::Enter && self.editor.mode() == Mode::Browse {
             self.transcribe_default = None;
         }
@@ -1099,6 +1116,25 @@ impl Setup {
             }
         }
         reply
+    }
+
+    // Advance only after every required helper and shared language pack is installed.
+    fn tinyasr_download(&mut self) -> Reply {
+        let config = self.editor.form.config();
+        let settings = config.local_tinyasr.clone().unwrap_or_default();
+        let files = match settings.required() {
+            Ok(files) => files,
+            Err(reason) => return Reply::say(Tone::Warn, reason),
+        };
+        if config.general.language != "auto" {
+            if let Err(reason) = settings.language(&config.general.language) {
+                return Reply::say(Tone::Warn, reason);
+            }
+        }
+        match files.into_iter().find(|pack| !pack.installed(&self.models)) {
+            Some(pack) => self.start_download(ModelSource::TinyAsr(pack), None, true),
+            None => self.go_after(),
+        }
     }
 
     fn next(&mut self) -> Reply {
@@ -1146,6 +1182,7 @@ impl Setup {
                     _ => self.download_model(name, true),
                 }
             }
+            Step::Language if self.backend() == "local-tinyasr" => self.tinyasr_download(),
             Step::Language => match self.language_refused() {
                 Some(why) => Reply::say(Tone::Warn, why),
                 None if self.transcribe_language_step() => self.settle_transcribe_model(),
@@ -1226,6 +1263,16 @@ impl Setup {
             Step::Key if self.model_step() => {
                 self.set_model();
                 reply.effects.push(Effect::List(ListKind::Models));
+            }
+            Step::Language if !self.language_chosen && self.backend() == "local-tinyasr" => {
+                let _ = self
+                    .editor
+                    .form
+                    .set("general.language", Some(Value::from("auto")));
+            }
+            Step::Backend if !self.language_chosen => {
+                // Backing out of TinyASR must not change another backend's default.
+                let _ = self.editor.form.reset("general.language");
             }
             Step::Key if self.transcribe_step() => {
                 reply.effects.push(Effect::List(ListKind::Models));
@@ -1980,7 +2027,7 @@ impl Setup {
         let Some(download) = self.download.take() else {
             return Reply::default();
         };
-        let part = model::part_path(&self.models, &download.source, download.id);
+        let partial = download.partial(&self.models);
         let name = download.source.file();
         if let Some(before) = download.before {
             self.put_back_model(before);
@@ -1991,7 +2038,7 @@ impl Setup {
                 Tone::Muted,
                 format!("cancelled {name}: nothing is left behind"),
             )),
-            orphan: Some((download.id, part)),
+            orphan: Some(partial),
             ..Reply::default()
         }
     }
@@ -2029,6 +2076,9 @@ impl Setup {
                 let mut reply = Reply::effect(Effect::List(ListKind::Models));
                 let status = match result {
                     Ok(path) => {
+                        if matches!(download.source, ModelSource::TinyAsr(_)) {
+                            return self.tinyasr_download();
+                        }
                         // On disk now, before the listing says so.
                         let file = ModelFile {
                             path: path.clone(),
@@ -2042,7 +2092,9 @@ impl Setup {
                             reply.absorb(self.go_after());
                         }
                         let checked = match download.source {
-                            ModelSource::Transcribe(_) => ", its sha256 checked",
+                            ModelSource::Transcribe(_) | ModelSource::TinyAsr(_) => {
+                                ", its sha256 checked"
+                            }
                             ModelSource::Whisper(_) => "",
                         };
                         Notice::new(
@@ -2071,9 +2123,7 @@ impl Setup {
     /// The running download's id and `.part`: what to remove if the TUI
     /// goes before the worker does.
     pub fn partial(&self) -> Option<(u64, PathBuf)> {
-        self.download
-            .as_ref()
-            .map(|d| (d.id, model::part_path(&self.models, &d.source, d.id)))
+        self.download.as_ref().map(|d| d.partial(&self.models))
     }
 
     /// The answers were written; `again` is the file as it reads now, to
@@ -2476,6 +2526,12 @@ impl Setup {
                      half a second of silence."
                         .to_string(),
                 ),
+                "local-tinyasr" => (
+                    "Offline TinyASR".into(),
+                    "Select languages with space. The first is the fallback. Choose auto on the \
+                     next step for detection. Enter there downloads and verifies missing packs."
+                        .into(),
+                ),
                 "local-transcribe" => (
                     "Offline model".to_string(),
                     "Parakeet or Cohere Transcribe runs on this machine, offline. Space on model \
@@ -2609,6 +2665,17 @@ impl Setup {
                 };
                 rows.push(("model".to_string(), have));
             }
+            "local-tinyasr" => rows.push((
+                "languages".into(),
+                Shown::plain(
+                    config
+                        .local_tinyasr
+                        .clone()
+                        .unwrap_or_default()
+                        .languages
+                        .join(", "),
+                ),
+            )),
             "local-transcribe" => {
                 let model = self
                     .editor
@@ -3384,6 +3451,7 @@ impl Setup {
                 "t sends the sidecar half a second of silence"
             }
             (_, "local-whisper" | "local") => "t checks the model file",
+            (_, "local-tinyasr") => "t checks TinyASR model files",
             (_, "local-transcribe") => "t checks the model file and whisrs-engine",
             (_, "openai-compatible-realtime") => "t says what can be tested",
             _ => "t tests the key, sending no audio",
