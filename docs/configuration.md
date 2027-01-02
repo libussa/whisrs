@@ -107,7 +107,7 @@ The default `[input] backend = "auto"` uses the Wayland virtual keyboard or fall
 - `clipboard_fallback = true` also copies the text (only the remainder if a held modifier stopped typing).
 - `clipboard_only = true` always copies instead of typing or pasting. `whisrs cancel` never copies.
 
-**Drafts.** In `whisrs config`, choose **Typing > drafts** for Lemonade or `deepgram-streaming`.
+**Drafts.** In `whisrs config`, choose **Typing > drafts** for TinyASR, Lemonade or `deepgram-streaming`.
 Leave `paste` and `clipboard_only` off. The input method shows the latest words in a popup.
 Only final phrases enter the field, and cancelling or leaving the field dismisses the draft.
 
@@ -225,6 +225,7 @@ The reply of `whisrs command` and every `[[llm_commands]]` entry is typed at the
 Control characters such as Escape are removed from all text whisrs types, pastes or copies.
 
 ## Offline models
+[TinyASR](tinyasr.md) supports local drafts, language detection and an optional second pass.
 
 `local-whisper` and `local-transcribe` transcribe on your machine, with no key and no audio
 sent; a [GPU build](gpu-acceleration.md) runs them on the GPU. `local-whisper` runs
@@ -394,10 +395,10 @@ it free-form context, such as `"Speech is in English or Spanish. Transcribe in t
 spoken; never translate."`, which helps keep whisper from translating mixed-language speech.
 With `language = "auto"`, a short clip can come back in another language: set `language`
 when you know it. Groq, OpenAI, `local-whisper`, `asr-sidecar` and `openai-realtime` (with
-every model but `gpt-realtime-whisper`) get both as one prompt. Deepgram takes the
-vocabulary as keyterms (Nova-3 and Flux models only) and no prompt, `local-transcribe`
-[depends on the model](#offline-models), and `openai-compatible-realtime` sends neither;
-whisrs warns when a key goes to a backend that drops it.
+every model but `gpt-realtime-whisper`) get both as one prompt. Deepgram takes only
+keyterms (Nova-3 and Flux). `local-transcribe` [depends on the model](#offline-models).
+`local-tinyasr` uses [explicit phrases](tinyasr.md#acronyms-and-names).
+`openai-compatible-realtime` sends neither. whisrs warns about ignored hints.
 
 Vocabulary terms can also live in `~/.config/whisrs/vocabulary.txt`, for setups where
 `config.toml` is generated and read-only (Nix, chezmoi). Its path is fixed.

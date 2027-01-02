@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod keys;
 pub mod profile;
 pub mod setup;
+pub mod tinyasr;
 pub mod types;
 pub mod vocabulary;
 pub mod write;

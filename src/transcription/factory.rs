@@ -229,6 +229,9 @@ pub fn create_backend_named(name: &str, config: &Config) -> Arc<dyn Transcriptio
                 .with_segmentation(&local_whisper.segmentation, local_whisper.phrase_silence_ms),
             )
         }
+        "local-tinyasr" => Arc::new(super::tinyasr::Backend::new(
+            config.local_tinyasr.clone().unwrap_or_default(),
+        )),
         "local-transcribe" => Arc::new(local_transcribe_backend(config)),
         "local-vosk" => {
             let model_path = config
@@ -391,6 +394,7 @@ pub fn model_for_backend(name: &str, config: &Config) -> String {
                 None => file.path.display().to_string(),
             })
             .unwrap_or_default(),
+        "local-tinyasr" => "tinyasr".into(),
         "local-vosk" => "small-en-us".to_string(),
         "local-parakeet" => "eou-120m".to_string(),
         "asr-sidecar" | "asr" | "vibevoice" => asr_sidecar_model(config),
@@ -454,6 +458,7 @@ pub fn backend_identity(name: &str, config: &Config) -> String {
         "asr-sidecar" => format!("url={}", asr_sidecar_url(config)),
         // The file, not the catalog id: a model swapped under the same name
         // re-transcribes. The device can change the numbers slightly.
+        "local-tinyasr" => format!("{:?}", config.local_tinyasr.clone().unwrap_or_default()),
         "local-transcribe" => format!(
             "model_path={}\ndevice={}",
             config
@@ -486,7 +491,9 @@ pub fn recording_backend_name(config: &Config) -> anyhow::Result<String> {
         .unwrap_or(config.general.backend.as_str());
     match name {
         "deepgram-streaming" => Ok("deepgram".to_string()),
-        "openai-realtime" | "openai-compatible-realtime" => Err(super::live_only_error(name)),
+        "openai-realtime" | "openai-compatible-realtime" | "local-tinyasr" => {
+            Err(super::live_only_error(name))
+        }
         "deepgram" | "groq" | "openai" | "local-whisper" | "local" | "local-transcribe"
         | "asr-sidecar" | "asr" | "vibevoice" | "local-vosk" | "local-parakeet" => {
             Ok(name.to_string())
@@ -594,6 +601,7 @@ mod tests {
             local_whisper: None,
             local_vosk: None,
             local_parakeet: None,
+            local_tinyasr: None,
             local_transcribe: None,
             asr_sidecar: Some(crate::AsrSidecarConfig {
                 url: "http://127.0.0.1:8765/transcribe".to_string(),
@@ -1025,6 +1033,14 @@ mod tests {
                          languages = [\"en\", \"de\"]\n",
                         )
                         .unwrap(),
+                    )),
+                    chunk_secs: None,
+                },
+                RecordingCase {
+                    name: "local-tinyasr",
+                    resolves_to: None,
+                    backend: Box::new(crate::transcription::tinyasr::Backend::new(
+                        Default::default(),
                     )),
                     chunk_secs: None,
                 },

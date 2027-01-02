@@ -398,6 +398,18 @@ fn source_picks(from: Source, config: &Config, lists: &Lists) -> (Vec<Pick>, Loa
     let (tts_backend, tts_url, tts_model) = tts_of(config);
     match from {
         Source::List(opts) => (list(opts), Loading::Done),
+        Source::TinyAsrLanguages => {
+            let mut picks: Vec<_> = whisrs::config::tinyasr::PACKS
+                .iter()
+                .flat_map(|pack| {
+                    pack.languages
+                        .iter()
+                        .map(|&code| Pick::of((code, pack.file)))
+                })
+                .collect();
+            picks.sort_by(|a, b| a.value.cmp(&b.value));
+            (picks, Loading::Done)
+        }
         Source::Languages { auto } => {
             let mut picks = Vec::new();
             if auto {

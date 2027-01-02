@@ -8,6 +8,7 @@ pub mod local_transcribe;
 pub mod local_vosk;
 #[cfg(feature = "local-whisper")]
 pub mod local_whisper;
+pub(crate) mod tinyasr;
 #[cfg(not(feature = "local-whisper"))]
 pub mod local_whisper {
     //! Stub when local-whisper feature is disabled.
@@ -383,7 +384,7 @@ pub struct TranscriptionConfig {
     pub model: String,
     /// Optional prompt hint for the transcription model (vocabulary, context).
     pub prompt: Option<String>,
-    /// Backend-specific keyword-biasing terms — Deepgram keyterm prompting.
+    /// Explicit biasing terms for backends such as Deepgram and TinyASR.
     ///
     /// Carried alongside `prompt` rather than on the backend struct so both
     /// forms of "bias the model toward these words" travel the same channel:
@@ -583,6 +584,12 @@ pub trait TranscriptionBackend: Send + Sync {
     /// rather than waiting for recording to finish.
     fn supports_streaming(&self) -> bool {
         false
+    }
+
+    /// Stop microphone capture after this many samples and finalize normally.
+    /// Most backends can keep receiving audio until the user stops.
+    fn max_dictation_samples(&self) -> Option<usize> {
+        None
     }
 
     /// Available only for providers that expose replaceable interim results.

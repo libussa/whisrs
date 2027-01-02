@@ -373,6 +373,7 @@ pub const SECTION_DEFAULTS: &str = "\
 [local-vosk]
 [local-parakeet]
 [local-transcribe]
+[local-tinyasr]
 [asr-sidecar]
 [openai-compatible-realtime]
 [llm]

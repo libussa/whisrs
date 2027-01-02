@@ -92,6 +92,7 @@ fn write(fixture: &mut Fixture) -> Option<Effect> {
 fn started(effects: Vec<Effect>, name: &str) -> u64 {
     let named = |source: &ModelSource| match source {
         ModelSource::Whisper(name) => name.clone(),
+        ModelSource::TinyAsr(pack) => pack.file.to_string(),
         ModelSource::Transcribe(model) => model.id.to_string(),
     };
     match effects.as_slice() {
@@ -391,16 +392,20 @@ fn the_checks_fix_what_they_can() {
     );
 }
 
+#[cfg(feature = "local-whisper")]
+#[test]
+fn filtering_by_local_selects_whisper_first() {
+    let mut fixture = setup_on(None, &[]);
+    press(&mut fixture.app, " local\n");
+    assert_eq!(setup(&fixture).backend(), "local-whisper");
+}
+
 /// Local whisper's model step: the picker marks what is downloaded, a
 /// pick downloads, Esc cancels it, a downloaded one is just used.
 #[test]
 fn a_whisper_model_is_picked_and_downloaded() {
     let mut fixture = setup_on(None, &[]);
-    setup_mut(&mut fixture)
-        .editor
-        .form
-        .set("general.backend", Some(Value::from("local-whisper")))
-        .unwrap();
+    answer(&mut fixture, "general.backend", "local-whisper");
     assert_eq!(
         press(&mut fixture.app, "\n"),
         [Effect::List(ListKind::Models)]
@@ -2780,4 +2785,78 @@ fn read_aloud_onto_openrouter_drops_another_backends_voice() {
         assert_eq!(text_at(&fixture, "tts.model").as_deref(), model, "{voice}");
         assert_eq!(text_at(&fixture, "tts.voice").as_deref(), want, "{voice}");
     }
+}
+
+#[test]
+fn tinyasr_setup_downloads_missing_packs_in_order() {
+    let mut fixture = setup_on(None, &[]);
+    press(&mut fixture.app, " local-tinyasr\n");
+    assert_eq!(setup(&fixture).backend(), "local-tinyasr");
+    press(&mut fixture.app, "\n");
+    assert_eq!(
+        shown_rows(&fixture),
+        [
+            "local-tinyasr.languages",
+            "local-tinyasr.auto_detect",
+            "local-tinyasr.second_pass"
+        ]
+    );
+    press(&mut fixture.app, "\n");
+    assert_eq!(setup(&fixture).step, Step::Language);
+    assert_eq!(
+        setup(&fixture).editor.form.config().general.language,
+        "auto"
+    );
+    // Cancelling and quitting before the worker finishes must clean up
+    // the same file that an in-progress download owns.
+    press(&mut fixture.app, "\n");
+    let partial = setup(&fixture).partial().unwrap();
+    assert_eq!(
+        partial.1.parent().unwrap(),
+        whisrs::config::tinyasr::VAD.directory(&setup(&fixture).models)
+    );
+    press(&mut fixture.app, "\x1b");
+    assert_eq!(fixture.app.orphans, [partial]);
+    let models = setup(&fixture).models.clone();
+    let mut effects = press(&mut fixture.app, "\n");
+    for pack in whisrs::config::tinyasr::LocalTinyAsrConfig::default()
+        .required()
+        .unwrap()
+    {
+        let id = started(effects, pack.file);
+        std::fs::create_dir_all(pack.directory(&models)).unwrap();
+        let path = pack.path(&models);
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(pack.size)
+            .unwrap();
+        effects = fixture
+            .app
+            .update(Msg::Download(Download::Done {
+                id,
+                result: Ok(path),
+            }))
+            .into_iter()
+            .collect();
+    }
+    assert_eq!(setup(&fixture).step, Step::Mic);
+}
+
+#[test]
+fn tinyasr_setup_only_defaults_an_unanswered_language() {
+    let mut fixture = setup_on(None, &[]);
+    answer(&mut fixture, "general.backend", "local-tinyasr");
+    press(&mut fixture.app, "\n\n");
+    key(&mut fixture.app, KeyCode::Backspace);
+    key(&mut fixture.app, KeyCode::Backspace);
+    assert_eq!(setup(&fixture).step, Step::Backend);
+    assert_eq!(setup(&fixture).editor.form.config().general.language, "en");
+    press(&mut fixture.app, "\n\n ");
+    type_text(&mut fixture.app, "English");
+    press(&mut fixture.app, "\n");
+    assert_eq!(setup(&fixture).editor.form.config().general.language, "en");
+    key(&mut fixture.app, KeyCode::Backspace);
+    press(&mut fixture.app, "\n");
+    assert_eq!(setup(&fixture).step, Step::Language);
+    assert_eq!(setup(&fixture).editor.form.config().general.language, "en");
 }

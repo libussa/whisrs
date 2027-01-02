@@ -154,6 +154,10 @@ pub const BACKENDS: &[Entry] = &[
         "Parakeet or Cohere Transcribe on this machine, offline",
     ),
     (
+        "local-tinyasr",
+        "TinyASR on this machine, offline with live drafts",
+    ),
+    (
         "asr-sidecar",
         "an HTTP ASR server of your own, or OpenRouter",
     ),

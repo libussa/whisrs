@@ -27,6 +27,8 @@ use crate::WhisrsError;
 /// Top-level configuration deserialized from `config.toml`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default, rename = "local-tinyasr")]
+    pub local_tinyasr: Option<crate::config::tinyasr::LocalTinyAsrConfig>,
     #[serde(default)]
     pub general: GeneralConfig,
     #[serde(default)]
@@ -2329,6 +2331,11 @@ const BACKEND_NAMES: &[BackendName] = &[
         takes_upload_format: false,
     },
     BackendName {
+        name: "local-tinyasr",
+        kind: BackendNameKind::Primary,
+        takes_upload_format: false,
+    },
+    BackendName {
         name: "local-transcribe",
         kind: BackendNameKind::Primary,
         takes_upload_format: false,
@@ -2377,7 +2384,10 @@ const RECORDING_BATCH_BACKENDS: &str =
 /// Backends that only stream live audio and cannot transcribe a recording.
 #[cfg(feature = "recording")]
 fn is_realtime_backend(backend: &str) -> bool {
-    matches!(backend, "openai-realtime" | "openai-compatible-realtime")
+    matches!(
+        backend,
+        "openai-realtime" | "openai-compatible-realtime" | "local-tinyasr"
+    )
 }
 
 /// Whether this build links a GPU backend, which `[local-transcribe] device
@@ -2597,6 +2607,25 @@ impl Config {
                              Run 'whisrs setup' to download a model."
                         ),
                     });
+                }
+            }
+            "local-tinyasr" => {
+                let settings = self.local_tinyasr.clone().unwrap_or_default();
+                let files = settings.required().map_err(WhisrsError::Config)?;
+                if self.general.language != "auto" {
+                    settings
+                        .language(&self.general.language)
+                        .map_err(WhisrsError::Config)?;
+                }
+                for file in files {
+                    if !file.installed(&crate::config::setup::default_model_dir()) {
+                        warnings.push(ConfigWarning {
+                            message: format!(
+                                "TinyASR needs {}. Run 'whisrs setup' to download it.",
+                                file.file
+                            ),
+                        });
+                    }
                 }
             }
             "local-transcribe" => warnings.extend(self.validate_local_transcribe()?),
@@ -3413,6 +3442,17 @@ impl Config {
                 (!std::path::Path::new(&model_path).exists())
                     .then_some("a whisper model file (run 'whisrs setup' to download one)")
             }
+            "local-tinyasr" => self
+                .local_tinyasr
+                .clone()
+                .unwrap_or_default()
+                .required()
+                .is_ok_and(|files| {
+                    files
+                        .iter()
+                        .any(|f| !f.installed(&crate::config::setup::default_model_dir()))
+                })
+                .then_some("TinyASR models (run 'whisrs setup' to download them)"),
             "local-transcribe" => {
                 let section = self.local_transcribe.clone().unwrap_or_default();
                 if let Some(why) = section.model_refusal() {
@@ -3562,7 +3602,8 @@ impl Config {
             "deepgram-streaming"
             | "openai-realtime"
             | "openai-compatible-realtime"
-            | "local-transcribe" => true,
+            | "local-transcribe"
+            | "local-tinyasr" => true,
             "local-whisper" | "local" => !self
                 .local_whisper
                 .as_ref()
@@ -4240,6 +4281,8 @@ impl Config {
         // local-transcribe runs with no section: the model follows the
         // language, and the writer leaves out a section of defaults.
         let has_local = self.local_whisper.is_some()
+            || self.local_tinyasr.is_some()
+            || self.general.backend == "local-tinyasr"
             || self.local_transcribe.is_some()
             || self.general.backend == "local-transcribe"
             || self.local_vosk.is_some()
@@ -5457,6 +5500,7 @@ mod tests {
             local_whisper: None,
             local_vosk: None,
             local_parakeet: None,
+            local_tinyasr: None,
             local_transcribe: None,
             asr_sidecar: None,
             openai_compatible_realtime: Some(OpenAiCompatibleRealtimeConfig {
@@ -7870,6 +7914,13 @@ mod tests {
                     )
                     .expect("the same values validatable_config carries"),
                 ),
+            },
+            SendsPromptCase {
+                name: "local-tinyasr",
+                model: "tinyasr",
+                backend: Box::new(crate::transcription::tinyasr::Backend::new(
+                    Default::default(),
+                )),
             },
             // The model the config below resolves, built lazily: nothing
             // starts, so `sends_prompt` answers before any load, as at

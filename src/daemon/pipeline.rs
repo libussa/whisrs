@@ -11,7 +11,8 @@
 //!   `collect_instruction_audio` for the instruction flows), the speech gate
 //!   that skips the backend on a batch buffer with no speech (not on a
 //!   recovery retry), and local whisper's streaming phrase splits.
-//!   `silence_timeout_ms = 0` turns auto-stop off on every path.
+//!   `silence_timeout_ms = 0` turns off silence detection as a stop condition.
+//!   Backend duration limits still apply.
 //! - The open profile (any voice counts) for recording tracks and their chunk
 //!   cuts (`TrackKind::vad_config`, `TranscriptionConfig::open_vad`). The
 //!   system track goes without the soft threshold, since it carries music.
@@ -211,6 +212,7 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
     // Asked before the backend moves into its task: the batcher joins what
     // it sends by this.
     let stream_text = backend.stream_text();
+    let mut remaining = backend.max_dictation_samples().unwrap_or(usize::MAX);
 
     // A backend can close its sender before capture stops. In paste mode
     // the last sender closing triggers delivery, so keep one until stop.
@@ -486,7 +488,7 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
     let mut finished_early = false;
     let mut stream_error = None;
     loop {
-        let chunk = tokio::select! {
+        let mut chunk = tokio::select! {
             biased;
             result = &mut backend_task, if wait_for_stop && !finished_early => {
                 finished_early = true;
@@ -503,11 +505,18 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
                 None => break,
             },
         };
-        // Check for auto-stop.
-        if auto_stop.feed(&chunk) {
-            info!("silence auto-stop triggered after {silence_timeout_ms}ms");
+        chunk.truncate(remaining);
+        remaining -= chunk.len();
+        let at_limit = remaining == 0;
+        if auto_stop.feed(&chunk) || at_limit {
+            let reason = if at_limit {
+                "dictation limit reached"
+            } else {
+                "silence detected"
+            };
+            info!("auto-stop: {reason}");
             if notify_state {
-                send_notification("whisrs", "Auto-stopped (silence detected)");
+                send_notification("whisrs", &format!("Auto-stopped ({reason})"));
             }
 
             // Trigger stop: signal the daemon state machine.
@@ -529,7 +538,7 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
             }
             // A short timeout can fire inside the filter's final buffer,
             // which can still contain the end of the first word.
-            if cue.is_some() && !finished_early {
+            if (at_limit || cue.is_some()) && !finished_early {
                 drop(ds);
                 let _ = audio_tx.send(chunk).await;
             }
@@ -553,7 +562,12 @@ pub(crate) async fn run_streaming_pipeline(params: StreamingPipelineParams) -> R
     );
 
     // Drain remaining audio from the capture channel into the backend.
-    while let Some(chunk) = next_dictation_chunk(&mut audio_rx, &mut cue).await {
+    while remaining > 0 {
+        let Some(mut chunk) = next_dictation_chunk(&mut audio_rx, &mut cue).await else {
+            break;
+        };
+        chunk.truncate(remaining);
+        remaining -= chunk.len();
         if finished_early || audio_tx.send(chunk).await.is_err() {
             break;
         }
@@ -1905,10 +1919,17 @@ pub(crate) fn describe_levels(levels: &Levels) -> String {
 }
 
 pub(crate) fn build_transcription_config(config: &Config, language: &str) -> TranscriptionConfig {
+    // TinyASR takes phrases separately. Folding them into the prompt as well
+    // would bias individual words of multi-word names and trip the echo guard.
+    let prompt = config.general.prompt.as_deref();
+    let prompt = match config.general.backend.as_str() {
+        "local-tinyasr" => transcription_prompt(prompt, &[]),
+        _ => transcription_prompt(prompt, &config.general.vocabulary),
+    };
     TranscriptionConfig {
         language: language.to_string(),
         model: get_model_for_backend(config),
-        prompt: transcription_prompt(config.general.prompt.as_deref(), &config.general.vocabulary),
+        prompt,
         keyterms: config.general.vocabulary.clone(),
         diarize: false,
         vad: config.audio.vad(),
@@ -2029,6 +2050,19 @@ pub(crate) mod tests {
             );
             assert_eq!(built.prompt.is_some(), want_prompt, "{name}: the prompt");
         }
+
+        let mut config = config_with_vocabulary(&["GPU", "Claude Code"]);
+        config.general.backend = "local-tinyasr".into();
+        let built = build_transcription_config(&config, "en");
+        assert_eq!(built.keyterms, ["GPU", "Claude Code"]);
+        assert_eq!(built.prompt, None);
+        config.general.prompt = Some("  Kubernetes  ".into());
+        let built = batch_transcription_config(&config, "en", true);
+        assert_eq!(built.prompt.as_deref(), Some("Kubernetes"));
+        assert_eq!(built.keyterms, ["GPU", "Claude Code"]);
+        let command = batch_transcription_config(&config, "en", false);
+        assert_eq!(command.prompt, None);
+        assert!(command.keyterms.is_empty());
     }
 
     /// A streaming session reads the window class at most once for the fold
@@ -2673,6 +2707,7 @@ pub(crate) mod tests {
 
     enum TestStream {
         Drain,
+        Limited(usize),
         Refuse,
         Drafts,
         TwoPhrases,
@@ -2680,6 +2715,13 @@ pub(crate) mod tests {
 
     #[async_trait::async_trait]
     impl TranscriptionBackend for TestStream {
+        fn max_dictation_samples(&self) -> Option<usize> {
+            match self {
+                Self::Limited(samples) => Some(*samples),
+                _ => None,
+            }
+        }
+
         fn draft_stream(&self) -> Option<&dyn whisrs::transcription::DraftStream> {
             matches!(self, Self::Drafts).then_some(self)
         }
@@ -2722,7 +2764,13 @@ pub(crate) mod tests {
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 text_tx.send("four".into()).await.unwrap();
             }
-            while audio_rx.recv().await.is_some() {}
+            let mut count = 0;
+            while let Some(chunk) = audio_rx.recv().await {
+                count += chunk.len();
+            }
+            if matches!(self, Self::Limited(_)) {
+                text_tx.send(format!("{count} samples")).await.unwrap();
+            }
             Ok(())
         }
     }
@@ -2848,6 +2896,24 @@ pub(crate) mod tests {
             before_stop,
             toasts: crate::notify::take_sent_toasts(),
             history: take_saved_history(),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn duration_limit_stops_capture_and_delivers_one_final_transcript() {
+        // The last 800-sample chunk either fits exactly or must be cut.
+        for limit in [1600, 1601] {
+            let run = streaming_run(&[0; 3200], |params| {
+                params.backend = Arc::new(TestStream::Limited(limit));
+                params.silence_timeout_ms = 0;
+            })
+            .await;
+            assert_eq!(run.stopped.unwrap().0, limit.div_ceil(800));
+            assert!(run.before_stop.iter().any(|s| s.contains("limit reached")));
+            assert_eq!(run.state, State::Idle);
+            assert!(run.released && !run.cancelled);
+            assert_eq!(run.text, format!("{limit} samples"));
+            assert_eq!(run.history, [run.text]);
         }
     }
 

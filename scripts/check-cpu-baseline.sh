@@ -51,10 +51,25 @@ for bin in "$@"; do
     *AArch64*) pattern=$aarch64_pattern isa='SVE/SME, i8mm or bf16' cpus='ARM' ;;
     *) echo "::error::$bin is not an x86_64 or aarch64 ELF binary"; exit 1 ;;
   esac
-  # Keep only instruction lines, without <symbol> annotations, so a path or a
-  # symbol name cannot match. Written to a file so an objdump failure fails
-  # the check instead of reading as 0.
-  "$objdump" -d "$bin" | sed -nE '/^ *[0-9a-f]+:/{s/<[^>]*>//g;p}' > "$dis"
+  # tinyasr 0.2.0, src/kernels.rs: x86() checks AVX2, FMA and AVX-512
+  # F/BW/DQ/VL before calling these target_feature functions (including
+  # both logistic specializations). int_x86() also requires AVX-512 VNNI
+  # for d512. The ARM matrix kernels require i8mm and dotprod.
+  # Match only kernel entry points, never their callers or dispatchers.
+  # Review the list when updating the engine.
+  "$objdump" -dC "$bin" | awk '
+    /^[0-9a-f]+ <.*>:/ {
+      kernel = /^[0-9a-f]+ <tinyasr::kernels::x86::(quant_avx512|act_avx512|rows_avx512|q8p_avx512|int_raw::d512)(::<|>:)/ ||
+               /^[0-9a-f]+ <tinyasr::kernels::x86::(gelu|softmax|sum_sq|sum_diff_sq|swoosh_affine)_avx512>:/ ||
+               /^[0-9a-f]+ <tinyasr::kernels::x86::logistic_avx512::<(true|false)>>:/ ||
+               /^[0-9a-f]+ <tinyasr::kernels::vector::avx512::</ ||
+               /^[0-9a-f]+ <<tinyasr::kernels::QuantF>::gemm::[{]closure#0[}]::avx512>:/ ||
+               /^[0-9a-f]+ <tinyasr::kernels::neon::(mmla_acc|mmla|panel_mm|panel_mm2)(::<|>:)/
+      next
+    }
+    /^ *[0-9a-f]+:/ && !kernel { sub(/<.*/, ""); print }
+  ' > "$dis"
+  [ -s "$dis" ] || { echo "::error::no instructions disassembled for $bin"; exit 1; }
   # grep exits 1 on zero matches; anything above that is a real error.
   rc=0
   count=$(grep -cE "$pattern" "$dis") || rc=$?
