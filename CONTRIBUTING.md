@@ -70,6 +70,19 @@ cargo run --bin whisrs -- cancel
 The directory map is in [AGENTS.md](AGENTS.md#layout). The five crates under `crates/` are
 published to crates.io on their own: their version rule is in [AGENTS.md](AGENTS.md#workspace-crates).
 
+### Updating TinyASR
+
+The engine and model files have separate pins. To update the engine, change the
+exact `tinyasr` version in `Cargo.toml` and refresh `Cargo.lock`.
+
+To update the models, choose a full commit SHA from
+[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR/commits/main).
+With Python 3 and `rustfmt` on your path, run
+`scripts/update-tinyasr.py <commit-sha>`. The script reads the language manifest
+and Git LFS metadata at that commit without downloading the weights. Review the
+language mappings, sizes and checksums in `src/config/tinyasr/catalog.rs` and
+commit that file. Add `--check` to verify the catalog without rewriting it.
+
 ## Checks
 
 CI runs every command below on each pull request. Run them before you push:
