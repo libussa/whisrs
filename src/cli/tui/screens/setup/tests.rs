@@ -392,16 +392,20 @@ fn the_checks_fix_what_they_can() {
     );
 }
 
+#[cfg(feature = "local-whisper")]
+#[test]
+fn filtering_by_local_selects_whisper_first() {
+    let mut fixture = setup_on(None, &[]);
+    press(&mut fixture.app, " local\n");
+    assert_eq!(setup(&fixture).backend(), "local-whisper");
+}
+
 /// Local whisper's model step: the picker marks what is downloaded, a
 /// pick downloads, Esc cancels it, a downloaded one is just used.
 #[test]
 fn a_whisper_model_is_picked_and_downloaded() {
     let mut fixture = setup_on(None, &[]);
-    setup_mut(&mut fixture)
-        .editor
-        .form
-        .set("general.backend", Some(Value::from("local-whisper")))
-        .unwrap();
+    answer(&mut fixture, "general.backend", "local-whisper");
     assert_eq!(
         press(&mut fixture.app, "\n"),
         [Effect::List(ListKind::Models)]
@@ -2786,7 +2790,8 @@ fn read_aloud_onto_openrouter_drops_another_backends_voice() {
 #[test]
 fn tinyasr_setup_downloads_missing_packs_in_order() {
     let mut fixture = setup_on(None, &[]);
-    answer(&mut fixture, "general.backend", "local-tinyasr");
+    press(&mut fixture.app, " local-tinyasr\n");
+    assert_eq!(setup(&fixture).backend(), "local-tinyasr");
     press(&mut fixture.app, "\n");
     assert_eq!(
         shown_rows(&fixture),
